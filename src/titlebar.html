@@ -14,7 +14,9 @@
       --muted: #a1a1aa;
       --hover: rgba(255, 255, 255, 0.09);
       --active: rgba(255, 41, 41, 0.2);
-      --accent: #ff3b3b;
+      --focus-bg: rgba(29, 185, 84, 0.16);
+      --focus-border: rgba(29, 185, 84, 0.42);
+      --focus-text: #4ade80;
       --controls-width: 138px;
     }
 
@@ -34,7 +36,7 @@
       height: 36px;
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 5px;
       padding-left: 10px;
       padding-right: calc(var(--controls-width) + 6px);
       border-bottom: 1px solid var(--bar-border);
@@ -44,7 +46,6 @@
     .brand {
       display: flex;
       align-items: center;
-      gap: 7px;
       margin-right: 4px;
       flex-shrink: 0;
     }
@@ -115,6 +116,39 @@
       color: #ff6b6b;
     }
 
+    button.pill {
+      width: auto;
+      padding: 0 9px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      background: var(--focus-bg);
+      border-color: var(--focus-border);
+      color: var(--focus-text);
+      white-space: nowrap;
+    }
+
+    button.pill:hover {
+      background: rgba(29, 185, 84, 0.28);
+      color: #86efac;
+      border-color: rgba(74, 222, 128, 0.65);
+    }
+
+    button.pill.timer-active {
+      background: rgba(255, 59, 59, 0.2);
+      border-color: rgba(255, 59, 59, 0.5);
+      color: #ff8a8a;
+    }
+
+    button.pill.pomo-study {
+      background: rgba(59, 130, 246, 0.2);
+      border-color: rgba(96, 165, 250, 0.5);
+      color: #93c5fd;
+    }
+
     .divider {
       width: 1px;
       height: 16px;
@@ -132,7 +166,6 @@
       border-radius: 999px;
       background: rgba(255, 255, 255, 0.05);
       border: 1px solid rgba(255, 255, 255, 0.08);
-      margin-right: 4px;
       flex-shrink: 0;
     }
   </style>
@@ -160,7 +193,18 @@
 
     <div class="title" id="pageTitle">YouTube</div>
 
-    <span class="w11-pill" title="Optimized for Windows 11">WIN 11</span>
+    <div class="nav-group">
+      <button id="focusBtn" class="pill" title="YouTube Focus & Tracker (Alt+F)" aria-label="Focus Controls">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><circle cx="12" cy="12" r="1" fill="currentColor" stroke="none"/></svg>
+        <span id="focusLabel">Focus</span>
+      </button>
+      <button id="historyBtn" title="Watch History & Dashboard (Alt+H)" aria-label="Watch History">
+        <svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><rect x="7" y="12" width="3" height="6" rx="0.5"/><rect x="12" y="8" width="3" height="10" rx="0.5"/><rect x="17" y="5" width="3" height="13" rx="0.5"/></svg>
+      </button>
+    </div>
+
+    <div class="divider"></div>
+    <span class="w11-pill" title="Built for Windows 11">WIN 11</span>
 
     <div class="nav-group">
       <button id="pipBtn" title="Picture in Picture" aria-label="Picture in Picture">
@@ -173,7 +217,7 @@
         <svg viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16h14v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1h.5V4h-9v2H8a1 1 0 0 1 1 1z"/></svg>
       </button>
       <div class="divider"></div>
-      <button id="settingsBtn" title="Settings (Ctrl+,)" aria-label="Settings">
+      <button id="settingsBtn" title="App Settings (Ctrl+,)" aria-label="Settings">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
       </button>
     </div>
@@ -185,6 +229,8 @@
       forwardBtn: 'forward',
       reloadBtn: 'reload',
       homeBtn: 'home',
+      focusBtn: 'focus',
+      historyBtn: 'history',
       pipBtn: 'pip',
       miniBtn: 'mini',
       pinBtn: 'pin',
@@ -197,6 +243,13 @@
       });
     }
 
+    function fmtClock(sec) {
+      const s = Math.max(0, Math.floor(sec || 0));
+      const m = Math.floor(s / 60);
+      const r = s % 60;
+      return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+    }
+
     function applyState(state) {
       if (!state) return;
       document.getElementById('pageTitle').textContent = state.title || 'YouTube';
@@ -204,6 +257,24 @@
       document.getElementById('forwardBtn').disabled = !state.canGoForward;
       document.getElementById('miniBtn').classList.toggle('active', Boolean(state.isMiniPlayer));
       document.getElementById('pinBtn').classList.toggle('active', Boolean(state.alwaysOnTop || state.isMiniPlayer));
+
+      const focusBtn = document.getElementById('focusBtn');
+      const focusLabel = document.getElementById('focusLabel');
+      const f = state.focus;
+      focusBtn.classList.remove('timer-active', 'pomo-study');
+      if (f && f.timerBlocked) {
+        focusLabel.textContent = 'Blocked';
+        focusBtn.classList.add('timer-active');
+      } else if (f && f.timerRunning) {
+        focusLabel.textContent = fmtClock(f.timerRemainingSeconds);
+        focusBtn.classList.add('timer-active');
+      } else if (f && f.pomodoroActive) {
+        const tag = f.pomodoroPhase === 'break' ? 'Break' : 'Study';
+        focusLabel.textContent = `${tag} ${fmtClock(f.pomodoroRemainingSeconds)}`;
+        if (f.pomodoroPhase !== 'break') focusBtn.classList.add('pomo-study');
+      } else {
+        focusLabel.textContent = f && f.strictMode ? 'Strict' : 'Focus';
+      }
     }
 
     window.ytTitlebar.onState(applyState);

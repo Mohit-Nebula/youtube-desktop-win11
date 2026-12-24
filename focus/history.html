@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>YouTube Focus — Analytics, History &amp; Settings</title>
+  <link rel="icon" type="image/png" href="icons/icon48.png">
+  <link rel="stylesheet" href="history.css">
+</head>
+<body>
+  <div class="dashboard-container">
+    <!-- Header -->
+    <header class="dashboard-header">
+      <div class="header-branding">
+        <div class="logo-icon"><img src="icons/icon48.png" alt="YouTube Focus" width="40" height="40" style="border-radius:11px;display:block;"></div>
+        <div class="title-group">
+          <h1>YouTube Focus — Dashboard &amp; Settings</h1>
+          <p>Watch Time · Past Days History · Controls · Timer &amp; Pomodoro</p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <span class="strict-pill" id="dashLockBadge" style="display:none;">🔒 Strict Locked</span>
+        <button class="action-btn" id="btnHeaderSettings">⚙️ Settings</button>
+        <button class="action-btn" id="btnRefresh">🔄 Refresh</button>
+      </div>
+    </header>
+
+    <!-- Global All-Time Summary Cards -->
+    <section class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-icon time-icon">⏱️</div>
+        <div class="kpi-info">
+          <span class="kpi-label">Total Video Watch Time</span>
+          <div class="kpi-value time-val" id="kpiTotalWatchTime">0m 0s</div>
+          <span class="kpi-sub">Active video playback</span>
+        </div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-icon open-icon">🌐</div>
+        <div class="kpi-info">
+          <span class="kpi-label">Total YouTube Open Time</span>
+          <div class="kpi-value open-val" id="kpiTotalOpenTime">0m 0s</div>
+          <span class="kpi-sub">Tab open &amp; browsing duration</span>
+        </div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-icon count-icon">🎬</div>
+        <div class="kpi-info">
+          <span class="kpi-label">Total Videos Played</span>
+          <div class="kpi-value count-val" id="kpiTotalVideos">0</div>
+          <span class="kpi-sub">Videos watched (2s+)</span>
+        </div>
+      </div>
+
+      <div class="kpi-card">
+        <div class="kpi-icon days-icon">📅</div>
+        <div class="kpi-info">
+          <span class="kpi-label">Days Tracked</span>
+          <div class="kpi-value days-val" id="kpiDaysTracked">0</div>
+          <span class="kpi-sub">Permanent history log</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- View Switcher Bar -->
+    <section class="view-switcher-bar">
+      <button class="view-tab-btn active" id="btnShowTodayView">
+        <span>🟢 Aaj Ka Live Report</span>
+      </button>
+      <button class="view-tab-btn past-btn" id="btnShowPastView">
+        <span>📅 Pichle Din Ka History</span>
+        <span class="past-count-pill" id="pastDaysCountBadge">0 Days</span>
+      </button>
+      <button class="view-tab-btn settings-btn" id="btnShowSettingsView">
+        <span>⚙️ Settings &amp; Controls</span>
+      </button>
+    </section>
+
+    <!-- SECTION 1: TODAY'S REPORT -->
+    <section class="history-section active-view" id="todaySection">
+      <div id="todayContainer">
+        <div class="history-loading">
+          <div class="spinner"></div>
+          <p>Loading today's watch report...</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- SECTION 2: PICHLE DIN KA WATCH HISTORY -->
+    <section class="history-section" id="pastDaysSection" style="display: none;">
+      <div class="past-days-header-box">
+        <div>
+          <h2>📅 Pichle Din Ka Watch History (Previous Days)</h2>
+          <p>Niche kisi bhi pichle din (Date) par click karein us din ka Watch Report aur Channel Play Time dekhne ke liye:</p>
+        </div>
+      </div>
+      <div class="past-date-selector-list" id="pastDateSelectorList"></div>
+      <div class="selected-past-day-report" id="selectedPastDayReport"></div>
+    </section>
+
+    <!-- SECTION 3: SETTINGS, TIMER, POMODORO & SPOTIFY -->
+    <section class="history-section" id="settingsSection" style="display: none;">
+      <div class="settings-grid">
+        <!-- YouTube Focus Controls Card -->
+        <div class="dash-card" id="dashYtControlsCard">
+          <div class="dash-card-header">
+            <h2>🎬 YouTube Focus Controls</h2>
+            <span class="dash-lock-note" id="dashControlsLockNote" style="display:none;">🔒 Locked by Strict Mode</span>
+          </div>
+
+          <div class="dash-toggle-list">
+            <div class="dash-setting-row">
+              <div class="dash-setting-info">
+                <span class="dash-setting-title">🎬 Pure Video Mode (Animated)</span>
+                <span class="dash-setting-desc">Video play hone par sirf video dikhe, baaki distractions hide ho jayein</span>
+              </div>
+              <label class="dash-switch">
+                <input type="checkbox" id="dashPureVideoMode">
+                <span class="dash-slider"></span>
+              </label>
+            </div>
+
+            <div class="dash-setting-row">
+              <div class="dash-setting-info">
+                <span class="dash-setting-title">⏱️ Ask Timer Popup on Open</span>
+                <span class="dash-setting-desc">YouTube open karte samay session timer popup dikhaye</span>
+              </div>
+              <label class="dash-switch">
+                <input type="checkbox" id="dashSessionPrompt">
+                <span class="dash-slider"></span>
+              </label>
+            </div>
+
+            <div class="dash-setting-row">
+              <div class="dash-setting-info">
+                <span class="dash-setting-title">🚫 Block YouTube Shorts</span>
+                <span class="dash-setting-desc">Shorts shelves, buttons hide karein aur /shorts redirect karein</span>
+              </div>
+              <label class="dash-switch">
+                <input type="checkbox" id="dashBlockShorts">
+                <span class="dash-slider"></span>
+              </label>
+            </div>
+
+            <div class="dash-setting-row">
+              <div class="dash-setting-info">
+                <span class="dash-setting-title">🛑 Block Infinite Scroll</span>
+                <span class="dash-setting-desc">Home aur subscriptions par endless doom-scrolling rokein</span>
+              </div>
+              <label class="dash-switch">
+                <input type="checkbox" id="dashBlockScroll">
+                <span class="dash-slider"></span>
+              </label>
+            </div>
+
+            <div class="dash-setting-row">
+              <div class="dash-setting-info">
+                <span class="dash-setting-title">🖼️ Blur Thumbnails</span>
+                <span class="dash-setting-desc">Clickbait thumbnails blur karein, sirf video titles dikhein</span>
+              </div>
+              <label class="dash-switch">
+                <input type="checkbox" id="dashBlurThumbnails">
+                <span class="dash-slider"></span>
+              </label>
+            </div>
+
+            <div class="dash-setting-row dash-blur-control-row">
+              <div class="dash-setting-info">
+                <span class="dash-setting-title">🎚️ Blur Effect Intensity (Kam / Zyada)</span>
+                <span class="dash-setting-desc">Sabhi enabled areas par blur strength adjust karein</span>
+              </div>
+              <div class="dash-blur-right">
+                <input type="range" class="dash-range" id="dashBlurIntensity" min="2" max="32" step="1" value="14">
+                <span class="dash-range-badge" id="dashBlurVal">14px</span>
+                <span class="dash-blur-preview" id="dashBlurPreview" title="Live Blur Preview"></span>
+              </div>
+            </div>
+
+            <div class="dash-setting-row dash-blur-control-row">
+              <div class="dash-setting-info">
+                <span class="dash-setting-title">🌑 Blur Grayscale (Black &amp; White)</span>
+                <span class="dash-setting-desc">Blur ke saath color desaturation kitna ho</span>
+              </div>
+              <div class="dash-blur-right">
+                <input type="range" class="dash-range" id="dashBlurGrayscale" min="0" max="100" step="5" value="70">
+                <span class="dash-range-badge" id="dashBlurGrayVal">70%</span>
+              </div>
+            </div>
+
+            <div class="dash-blur-areas-box">
+              <div class="dash-blur-areas-title">📍 Blur Kaha-Kaha Apply Ho (Per-Area Control)</div>
+              <div class="dash-blur-areas-grid">
+                <label class="dash-area-chk"><input type="checkbox" id="dashBlurHome"> 🏠 Home / Search Thumbnails</label>
+                <label class="dash-area-chk"><input type="checkbox" id="dashBlurSidebar"> 📺 Sidebar Related Videos</label>
+                <label class="dash-area-chk"><input type="checkbox" id="dashBlurEnd"> 🎞️ End-Screen &amp; Pause Thumbnails</label>
+                <label class="dash-area-chk"><input type="checkbox" id="dashBlurAvatars"> 👤 Channel Avatars / Icons</label>
+                <label class="dash-area-chk"><input type="checkbox" id="dashBlurSpotify"> 🟢 Spotify Album / Cover Art</label>
+                <label class="dash-area-chk"><input type="checkbox" id="dashBlurHover"> 👀 Hover Par Unblur (Reveal)</label>
+                <label class="dash-area-chk"><input type="checkbox" id="dashBlurUi"> ✨ Extension UI Glass Blur</label>
+              </div>
+            </div>
+
+            <div class="dash-setting-row">
+              <div class="dash-setting-info">
+                <span class="dash-setting-title">📺 Hide Recommended Sidebar</span>
+                <span class="dash-setting-desc">Watch page par related videos sidebar hide karein</span>
+              </div>
+              <label class="dash-switch">
+                <input type="checkbox" id="dashHideRecommended">
+                <span class="dash-slider"></span>
+              </label>
+            </div>
+
+            <div class="dash-setting-row">
+              <div class="dash-setting-info">
+                <span class="dash-setting-title">💬 Hide Comments</span>
+                <span class="dash-setting-desc">Player ke niche comments section hide karein</span>
+              </div>
+              <label class="dash-switch">
+                <input type="checkbox" id="dashHideComments">
+                <span class="dash-slider"></span>
+              </label>
+            </div>
+
+            <div class="dash-setting-row">
+              <div class="dash-setting-info">
+                <span class="dash-setting-title">🏠 Hide Home Feed (Search Only)</span>
+                <span class="dash-setting-desc">YouTube home grid hide karein taaki sirf search bar dikhe</span>
+              </div>
+              <label class="dash-switch">
+                <input type="checkbox" id="dashHideHomeFeed">
+                <span class="dash-slider"></span>
+              </label>
+            </div>
+
+            <div class="dash-setting-row">
+              <div class="dash-setting-info">
+                <span class="dash-setting-title">🎞️ Hide End-Screen Cards</span>
+                <span class="dash-setting-desc">Video khatam/pause hone par aane wale suggestions hatayein</span>
+              </div>
+              <label class="dash-switch">
+                <input type="checkbox" id="dashHideEndScreens">
+                <span class="dash-slider"></span>
+              </label>
+            </div>
+
+            <div class="dash-setting-row">
+              <div class="dash-setting-info">
+                <span class="dash-setting-title">🗨️ Hide Live Chat</span>
+                <span class="dash-setting-desc">Live streams par chat panel hide karein</span>
+              </div>
+              <label class="dash-switch">
+                <input type="checkbox" id="dashHideLiveChat">
+                <span class="dash-slider"></span>
+              </label>
+            </div>
+
+            <div class="dash-setting-row">
+              <div class="dash-setting-info">
+                <span class="dash-setting-title">🔕 Hide Notification Bell Badge</span>
+                <span class="dash-setting-desc">Header bell icon par red count badge chhupayein</span>
+              </div>
+              <label class="dash-switch">
+                <input type="checkbox" id="dashHideNotif">
+                <span class="dash-slider"></span>
+              </label>
+            </div>
+
+            <div class="dash-setting-row">
+              <div class="dash-setting-info">
+                <span class="dash-setting-title">🎙️ Hide Voice Search (Mic)</span>
+                <span class="dash-setting-desc">YouTube header se mic icon hatayein</span>
+              </div>
+              <label class="dash-switch">
+                <input type="checkbox" id="dashHideMic">
+                <span class="dash-slider"></span>
+              </label>
+            </div>
+
+            <div class="dash-setting-row">
+              <div class="dash-setting-info">
+                <span class="dash-setting-title">➕ Hide Create Button</span>
+                <span class="dash-setting-desc">YouTube header se "+ Create" button hatayein</span>
+              </div>
+              <label class="dash-switch">
+                <input type="checkbox" id="dashHideCreate">
+                <span class="dash-slider"></span>
+              </label>
+            </div>
+
+            <div class="dash-setting-row">
+              <div class="dash-setting-info">
+                <span class="dash-setting-title">🔔 Hide Notification Bell Button</span>
+                <span class="dash-setting-desc">YouTube header se poora notification bell icon hatayein</span>
+              </div>
+              <label class="dash-switch">
+                <input type="checkbox" id="dashHideNotifBtn">
+                <span class="dash-slider"></span>
+              </label>
+            </div>
+
+            <div class="dash-setting-row">
+              <div class="dash-setting-info">
+                <span class="dash-setting-title">⚡ Show Header Quick Tools</span>
+                <span class="dash-setting-desc">Right header mein Speed, Blur aur Dashboard shortcuts dikhayein</span>
+              </div>
+              <label class="dash-switch">
+                <input type="checkbox" id="dashShowQuickTools">
+                <span class="dash-slider"></span>
+              </label>
+            </div>
+
+            <div class="dash-setting-row">
+              <div class="dash-setting-info">
+                <span class="dash-setting-title">🔒 Strict / Anti-Cheat Mode</span>
+                <span class="dash-setting-desc">Settings &amp; timers ko typing challenge ke peeche lock karein</span>
+              </div>
+              <label class="dash-switch">
+                <input type="checkbox" id="dashStrictMode">
+                <span class="dash-slider"></span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right Column: Timer + Pomodoro + Theme -->
+        <div class="settings-side-stack">
+          <!-- Time Limit Session Card -->
+          <div class="dash-card">
+            <div class="dash-card-header">
+              <h2>⏳ Session Time Limit</h2>
+              <span class="dash-status-badge" id="dashTimerBadge">Inactive</span>
+            </div>
+            <div class="dash-countdown" id="dashTimerDisplay">--:--</div>
+            <div class="dash-inline-controls" id="dashTimerInputGroup">
+              <input type="number" class="dash-num-input" id="dashTimerInput" min="1" max="480" placeholder="Minutes (e.g. 30)">
+              <button class="dash-btn primary" id="dashStartTimerBtn">Start</button>
+            </div>
+            <button class="dash-btn danger full" id="dashStopTimerBtn" style="display:none;">Stop Session</button>
+            <div class="dash-chips" id="dashTimerChips">
+              <button class="dash-chip" data-min="10">10m</button>
+              <button class="dash-chip" data-min="15">15m</button>
+              <button class="dash-chip" data-min="30">30m</button>
+              <button class="dash-chip" data-min="60">1h</button>
+            </div>
+          </div>
+
+          <!-- Pomodoro Card -->
+          <div class="dash-card" id="dashPomCard">
+            <div class="dash-card-header">
+              <h2>🍅 Pomodoro Focus</h2>
+              <span class="dash-status-badge" id="dashPomBadge">Inactive</span>
+            </div>
+            <div class="dash-pom-meta" id="dashPomCycle">Ready to start</div>
+            <div class="dash-countdown pom" id="dashPomDisplay">25:00</div>
+            <div class="dash-pom-inputs">
+              <label>
+                <span>Study (min)</span>
+                <input type="number" class="dash-num-input" id="dashPomStudyInput" min="5" max="180" value="25">
+              </label>
+              <label>
+                <span>Break (min)</span>
+                <input type="number" class="dash-num-input" id="dashPomBreakInput" min="1" max="60" value="5">
+              </label>
+            </div>
+            <div class="dash-chips" id="dashPomPresets">
+              <button class="dash-chip active" data-study="25" data-break="5">25 / 5</button>
+              <button class="dash-chip" data-study="50" data-break="10">50 / 10</button>
+              <button class="dash-chip" data-study="15" data-break="3">15 / 3</button>
+            </div>
+            <button class="dash-btn primary full" id="dashStartPomBtn" style="margin-top:10px;">Start Pomodoro</button>
+            <button class="dash-btn danger full" id="dashStopPomBtn" style="display:none; margin-top:10px;">Stop Pomodoro</button>
+          </div>
+        </div>
+
+        <!-- Playback Optimization Card -->
+        <div class="dash-card">
+          <div class="dash-card-header">
+            <h2>⚡ Video Playback Optimization</h2>
+            <span class="dash-card-sub">Smooth &amp; distraction-free</span>
+          </div>
+          <div class="dash-toggle-list">
+            <div class="dash-setting-row">
+              <div class="dash-setting-info">
+                <span class="dash-setting-title">⏩ Default Playback Speed</span>
+                <span class="dash-setting-desc">Video open hote hi automatic speed apply hogi</span>
+              </div>
+              <div class="dash-speed-pills" id="dashSpeedPills">
+                <button class="dash-chip" data-speed="1">1x</button>
+                <button class="dash-chip" data-speed="1.25">1.25x</button>
+                <button class="dash-chip" data-speed="1.5">1.5x</button>
+                <button class="dash-chip" data-speed="1.75">1.75x</button>
+                <button class="dash-chip" data-speed="2">2x</button>
+              </div>
+            </div>
+            <div class="dash-setting-row">
+              <div class="dash-setting-info">
+                <span class="dash-setting-title">⏸️ Auto-Pause on Tab Switch</span>
+                <span class="dash-setting-desc">Dusra tab open karte hi YouTube video pause ho jayega</span>
+              </div>
+              <label class="dash-switch">
+                <input type="checkbox" id="dashAutoPause">
+                <span class="dash-slider"></span>
+              </label>
+            </div>
+            <div class="dash-setting-row">
+              <div class="dash-setting-info">
+                <span class="dash-setting-title">✨ Show Mode Toast Banner</span>
+                <span class="dash-setting-desc">Pure Video Mode start hone par chhota notification dikhaye</span>
+              </div>
+              <label class="dash-switch">
+                <input type="checkbox" id="dashPureVideoToast">
+                <span class="dash-slider"></span>
+              </label>
+            </div>
+            <div class="dash-setting-row">
+              <div class="dash-setting-info">
+                <span class="dash-setting-title">📊 Show Header Stats Pill</span>
+                <span class="dash-setting-desc">YouTube topbar par live Watch Time pill dikhaye</span>
+              </div>
+              <label class="dash-switch">
+                <input type="checkbox" id="dashShowHud">
+                <span class="dash-slider"></span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Theme Selector Card -->
+        <div class="dash-card">
+          <div class="dash-card-header">
+            <h2>🎨 Theme</h2>
+            <span class="dash-card-sub">Dashboard + Popup + Spotify</span>
+          </div>
+          <div class="dash-theme-grid" id="dashThemeChips">
+            <button class="dash-theme-chip" data-theme="spotify-dark">🟢 Dark</button>
+            <button class="dash-theme-chip" data-theme="midnight-blue">🔵 Blue</button>
+            <button class="dash-theme-chip" data-theme="royal-purple">🟣 Purple</button>
+            <button class="dash-theme-chip" data-theme="pure-white">🤍 White</button>
+          </div>
+        </div>
+
+        <!-- Auto PiP & Size Control Card -->
+        <div class="dash-card">
+          <div class="dash-card-header">
+            <h2>📌 Auto PiP &amp; Window Size</h2>
+            <button class="action-btn" id="dashOpenPipBtn">📌 Test PiP ↗</button>
+          </div>
+          <div class="dash-toggle-list">
+            <div class="dash-setting-row">
+              <div class="dash-setting-info">
+                <span class="dash-setting-title">Auto PiP on Tab Change / Minimize</span>
+                <span class="dash-setting-desc">Tab change ya Chrome minimize karte hi video floating PiP mein jayega</span>
+              </div>
+              <label class="dash-switch">
+                <input type="checkbox" id="dashAutoPip">
+                <span class="dash-slider"></span>
+              </label>
+            </div>
+            <div class="dash-setting-row dash-blur-control-row">
+              <div class="dash-setting-info">
+                <span class="dash-setting-title">PiP Mode</span>
+                <span class="dash-setting-desc">Document PiP mein exact size control milta hai</span>
+              </div>
+              <div class="dash-speed-pills" id="dashPipModePills">
+                <button class="dash-chip" data-mode="auto">Custom Size (Doc PiP)</button>
+                <button class="dash-chip" data-mode="native">Native Chrome PiP</button>
+              </div>
+            </div>
+            <div class="dash-setting-row dash-blur-control-row">
+              <div class="dash-setting-info">
+                <span class="dash-setting-title">PiP Width</span>
+                <span class="dash-setting-desc">Window ki chaudai adjust karein</span>
+              </div>
+              <div class="dash-blur-right">
+                <input type="range" class="dash-range" id="dashPipWidth" min="240" max="960" step="20" value="480">
+                <span class="dash-range-badge wide" id="dashPipWidthVal">480px</span>
+              </div>
+            </div>
+            <div class="dash-setting-row dash-blur-control-row">
+              <div class="dash-setting-info">
+                <span class="dash-setting-title">PiP Height</span>
+                <span class="dash-setting-desc">Window ki unchai adjust karein</span>
+              </div>
+              <div class="dash-blur-right">
+                <input type="range" class="dash-range" id="dashPipHeight" min="135" max="540" step="15" value="270">
+                <span class="dash-range-badge wide" id="dashPipHeightVal">270px</span>
+              </div>
+            </div>
+            <div class="dash-setting-row dash-blur-control-row">
+              <div class="dash-setting-info">
+                <span class="dash-setting-title">Quick Size Presets</span>
+              </div>
+              <div class="dash-speed-pills" id="dashPipSizePresets">
+                <button class="dash-chip" data-w="320" data-h="180">Small</button>
+                <button class="dash-chip" data-w="480" data-h="270">Medium</button>
+                <button class="dash-chip" data-w="640" data-h="360">Large</button>
+                <button class="dash-chip" data-w="800" data-h="450">XL</button>
+              </div>
+            </div>
+            <div class="dash-tip-note">
+              💡 Auto tab-switch/minimize PiP ke liye Chrome Site Settings mein YouTube ke liye <strong>Automatic picture-in-picture</strong> allow karein; ya YouTube header ke <strong>📌 PiP</strong> button se 1-click kholein.
+            </div>
+          </div>
+        </div>
+
+        <!-- Animation Scale Control Card -->
+        <div class="dash-card">
+          <div class="dash-card-header">
+            <h2>⚡ Animation Scale</h2>
+            <span class="dash-card-sub" id="dashAnimBadge">1x Normal</span>
+          </div>
+          <div class="dash-toggle-list">
+            <div class="dash-setting-row dash-blur-control-row">
+              <div class="dash-setting-info">
+                <span class="dash-setting-title">Animation Speed Scale</span>
+                <span class="dash-setting-desc">0x = Instant (Zero lag) · 0.5x = Fast · 1x = Normal · 2x = Slow</span>
+              </div>
+              <div class="dash-blur-right">
+                <input type="range" class="dash-range" id="dashAnimScale" min="0" max="2.5" step="0.25" value="1">
+                <span class="dash-range-badge" id="dashAnimVal">1x</span>
+              </div>
+            </div>
+            <div class="dash-setting-row dash-blur-control-row">
+              <div class="dash-speed-pills" id="dashAnimPresets" style="width:100%;">
+                <button class="dash-chip" data-anim="0">Off (0x)</button>
+                <button class="dash-chip" data-anim="0.25">0.25x</button>
+                <button class="dash-chip" data-anim="0.5">0.5x</button>
+                <button class="dash-chip" data-anim="1">1x</button>
+                <button class="dash-chip" data-anim="1.5">1.5x</button>
+                <button class="dash-chip" data-anim="2">2x</button>
+              </div>
+            </div>
+            <div class="dash-setting-row">
+              <div class="dash-setting-info">
+                <span class="dash-setting-title">Apply Scale to YouTube Page</span>
+                <span class="dash-setting-desc">Extension ke alawa YouTube transitions par bhi speed scale lagayein</span>
+              </div>
+              <label class="dash-switch">
+                <input type="checkbox" id="dashApplyAnimPage">
+                <span class="dash-slider"></span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Spotify Controls Card -->
+        <div class="dash-card">
+          <div class="dash-card-header">
+            <h2>🟢 Spotify Controls</h2>
+            <button class="action-btn" id="dashOpenSpotifyBtn">Open Spotify ↗</button>
+          </div>
+          <div class="dash-toggle-list">
+            <div class="dash-setting-row">
+              <div class="dash-setting-info">
+                <span class="dash-setting-title">✨ Clean Spotify UI</span>
+                <span class="dash-setting-desc">Hide Explore Premium, Install App &amp; bottom footer</span>
+              </div>
+              <label class="dash-switch">
+                <input type="checkbox" id="dashSpCleanUi">
+                <span class="dash-slider"></span>
+              </label>
+            </div>
+            <div class="dash-setting-row">
+              <div class="dash-setting-info">
+                <span class="dash-setting-title">🎯 Center Search &amp; Logo</span>
+                <span class="dash-setting-desc">Balance logo &amp; widen search bar in top bar</span>
+              </div>
+              <label class="dash-switch">
+                <input type="checkbox" id="dashSpReposition">
+                <span class="dash-slider"></span>
+              </label>
+            </div>
+            <div class="dash-setting-row">
+              <div class="dash-setting-info">
+                <span class="dash-setting-title">🧘 Zen Focus Mode</span>
+                <span class="dash-setting-desc">Hide right Now-Playing view for distraction-free listening</span>
+              </div>
+              <label class="dash-switch">
+                <input type="checkbox" id="dashSpZenMode">
+                <span class="dash-slider"></span>
+              </label>
+            </div>
+            <div class="dash-setting-row">
+              <div class="dash-setting-info">
+                <span class="dash-setting-title">🚀 Hide Promos &amp; Getting Started</span>
+                <span class="dash-setting-desc">Remove onboarding &amp; promotional banners</span>
+              </div>
+              <label class="dash-switch">
+                <input type="checkbox" id="dashSpHidePromos">
+                <span class="dash-slider"></span>
+              </label>
+            </div>
+            <div class="dash-setting-row">
+              <div class="dash-setting-info">
+                <span class="dash-setting-title">🎙️ Hide Podcasts &amp; Audiobooks</span>
+                <span class="dash-setting-desc">Keep home filters focused on music only</span>
+              </div>
+              <label class="dash-switch">
+                <input type="checkbox" id="dashSpHidePodcasts">
+                <span class="dash-slider"></span>
+              </label>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Footer Note -->
+    <footer class="dashboard-footer">
+      <p>🔒 <em>Permanent Log Mode:</em> Watch history, channel play times &amp; settings are saved locally in Chrome.</p>
+    </footer>
+  </div>
+
+  <!-- Strict Mode Typing Challenge Modal -->
+  <div class="dash-typing-overlay" id="dashTypingOverlay">
+    <div class="dash-typing-card">
+      <div class="dash-typing-header">
+        <span class="dash-lock-icon">🔒</span>
+        <h3>Strict Mode Challenge</h3>
+        <p>Type the paragraph below <strong>accurately</strong> to unlock. No copy-paste!</p>
+      </div>
+      <div class="dash-typing-para" id="dashTypingTarget"></div>
+      <div class="dash-typing-bar"><div class="dash-typing-fill" id="dashTypingFill"></div></div>
+      <textarea
+        id="dashTypingInput"
+        class="dash-typing-textarea"
+        placeholder="Start typing..."
+        autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+        rows="4"
+      ></textarea>
+      <div class="dash-typing-msg" id="dashTypingMsg"></div>
+      <div class="dash-typing-btns">
+        <button class="dash-btn" id="dashTypingCancel">Cancel</button>
+        <button class="dash-btn danger" id="dashTypingUnlock" disabled>✓ Unlock</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="dash-toast" id="dashToast"></div>
+
+  <script src="history.js"></script>
+</body>
+</html>

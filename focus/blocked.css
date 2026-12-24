@@ -1,0 +1,294 @@
+/* ══════════════════════════════════════════════
+   blocked.css  —  YouTube Focus Strict Mode page
+   ══════════════════════════════════════════════ */
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --bg:        #0a0a0a;
+  --surface:   #121212;
+  --surface2:  #181818;
+  --border:    rgba(255,255,255,0.08);
+  --accent:    #ff4d4d;
+  --accent-dim:#e03c3c;
+  --green:     #1ed760;
+  --yellow:    #1db954;
+  --text:      #ffffff;
+  --muted:     #b3b3b3;
+  --radius:    16px;
+}
+
+html, body {
+  height: 100%;
+  font-family: "Segoe UI", "YouTube Sans", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  overflow-x: hidden;
+}
+
+.stars {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+}
+.star {
+  position: absolute;
+  background: #fff;
+  border-radius: 50%;
+  opacity: 0;
+  animation: starTwinkle var(--dur, 4s) var(--delay, 0s) infinite ease-in-out;
+}
+@keyframes starTwinkle {
+  0%, 100% { opacity: 0; transform: scale(0.5); }
+  50%       { opacity: var(--op, 0.6); transform: scale(1); }
+}
+
+.blocked-container {
+  position: relative;
+  z-index: 1;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  padding: 40px 20px 60px;
+  max-width: 600px;
+  margin: 0 auto;
+}
+
+.blocked-header {
+  text-align: center;
+  animation: fadeInDown 0.6s ease-out both;
+}
+.blocked-logo {
+  font-size: 56px;
+  margin-bottom: 14px;
+  display: block;
+  animation: lockPulse 2.4s ease-in-out infinite;
+}
+@keyframes lockPulse {
+  0%, 100% { transform: scale(1); filter: drop-shadow(0 0 0px #ff003380); }
+  50%       { transform: scale(1.08); filter: drop-shadow(0 0 18px #ff003380); }
+}
+.blocked-title {
+  font-size: 28px;
+  font-weight: 800;
+  color: var(--accent);
+  margin-bottom: 10px;
+  letter-spacing: -0.5px;
+}
+.blocked-sub {
+  font-size: 14px;
+  color: var(--muted);
+  max-width: 420px;
+  line-height: 1.6;
+  margin: 0 auto;
+}
+
+.blocked-status-card {
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid rgba(255, 0, 51, 0.25);
+  border-radius: var(--radius);
+  padding: 20px 24px;
+  text-align: center;
+  animation: fadeInUp 0.5s 0.1s ease-out both;
+}
+.status-label {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+.status-countdown {
+  font-size: 48px;
+  font-weight: 900;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -2px;
+  line-height: 1;
+}
+.status-hint {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 8px;
+}
+
+.blocked-challenge-card {
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 24px 22px;
+  animation: fadeInUp 0.5s 0.2s ease-out both;
+}
+
+.challenge-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+.challenge-icon {
+  font-size: 28px;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.challenge-header h2 {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--text);
+  margin-bottom: 4px;
+}
+.challenge-header p {
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+.challenge-header p strong {
+  color: var(--accent);
+}
+
+.challenge-para {
+  background: rgba(255,255,255,0.04);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 16px;
+  font-size: 13.5px;
+  color: #c8c8d8;
+  line-height: 1.7;
+  user-select: none;
+  -webkit-user-select: none;
+  margin-bottom: 14px;
+  outline: none;
+}
+
+.challenge-progress-bar {
+  height: 6px;
+  background: rgba(255,255,255,0.07);
+  border-radius: 6px;
+  margin-bottom: 4px;
+  overflow: hidden;
+  position: relative;
+}
+.challenge-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--green), var(--yellow));
+  border-radius: 6px;
+  transition: width 0.15s ease, background 0.3s;
+}
+.challenge-progress-label {
+  display: block;
+  text-align: right;
+  font-size: 11px;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+
+.challenge-textarea {
+  width: 100%;
+  padding: 12px 14px;
+  background: rgba(255,255,255,0.05);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--text);
+  font-size: 13.5px;
+  line-height: 1.6;
+  resize: none;
+  outline: none;
+  font-family: inherit;
+  transition: border-color 0.2s;
+  margin-bottom: 10px;
+}
+.challenge-textarea:focus {
+  border-color: rgba(255, 0, 51, 0.5);
+}
+.challenge-textarea.error {
+  border-color: rgba(255, 85, 85, 0.6);
+  background: rgba(255, 50, 50, 0.04);
+}
+.challenge-textarea.success {
+  border-color: rgba(0, 230, 118, 0.5);
+  background: rgba(0, 230, 118, 0.04);
+}
+
+.challenge-status {
+  font-size: 12.5px;
+  min-height: 20px;
+  margin-bottom: 14px;
+  font-weight: 600;
+}
+.status-error   { color: #ff5555; }
+.status-success { color: var(--green); }
+.status-neutral { color: var(--muted); }
+
+.challenge-actions {
+  display: flex;
+  gap: 10px;
+}
+.btn-close {
+  flex: 1;
+  padding: 11px 16px;
+  border-radius: 500px;
+  background: #232323;
+  border: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s;
+  font-family: inherit;
+}
+.btn-close:hover {
+  background: #2e2e2e;
+  color: var(--text);
+}
+.btn-submit {
+  flex: 2;
+  padding: 11px 16px;
+  border-radius: 500px;
+  background: #1db954;
+  border: none;
+  color: #000;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s;
+  font-family: inherit;
+}
+.btn-submit:disabled {
+  background: rgba(255,255,255,0.08);
+  color: #555;
+  cursor: not-allowed;
+  transform: none;
+}
+.btn-submit:not(:disabled):hover {
+  background: var(--accent-dim);
+  transform: scale(1.03);
+  box-shadow: 0 4px 16px rgba(255, 0, 51, 0.35);
+}
+
+.blocked-footer-quote {
+  font-size: 12px;
+  color: rgba(255,255,255,0.2);
+  text-align: center;
+  font-style: italic;
+  max-width: 400px;
+  line-height: 1.6;
+  animation: fadeInUp 0.5s 0.3s ease-out both;
+}
+
+@keyframes fadeInDown {
+  from { opacity: 0; transform: translateY(-20px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(16px); }
+  to   { opacity: 1; transform: translateY(0); }
+}

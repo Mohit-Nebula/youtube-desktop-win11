@@ -1,8 +1,8 @@
 {
   "name": "youtube-desktop-win11",
   "productName": "YouTube Desktop",
-  "version": "1.0.0",
-  "description": "YouTube Desktop app built exclusively for Windows 11 (Build 22000+) with Mica Fluent titlebar, rounded corners, Snap Layouts, Mini Player, System Tray, and Media Keys.",
+  "version": "1.1.0",
+  "description": "YouTube Desktop app built exclusively for Windows 11 (Build 22000+) with integrated YouTube Focus & Usage Tracker (Pure Video Mode, Watch History, Channel Play Time, Pomodoro, Strict Mode, Shorts Blocker), Mica Fluent titlebar, Snap Layouts, Mini Player, System Tray, and Media Keys.",
   "main": "src/main.js",
   "author": "YouTube Desktop",
   "license": "MIT",
@@ -12,11 +12,12 @@
   "scripts": {
     "start": "electron .",
     "test": "node --test tests/*.test.js",
-    "check": "node --check src/main.js && node --check src/config-store.js && node --check src/url-policy.js && node --check src/windows-check.js && node --check src/settings-preload.js && node --check src/titlebar-preload.js",
+    "check": "node --check src/main.js && node --check src/config-store.js && node --check src/url-policy.js && node --check src/windows-check.js && node --check src/focus-engine.js && node --check src/settings-preload.js && node --check src/titlebar-preload.js && node --check src/focus-ui-preload.js && node --check src/focus-yt-preload.js",
+    "bundle:focus": "node scripts/build-focus-preload.js",
     "icons": "python3 scripts/generate_icons.py",
-    "build:win11": "electron-builder --win --x64",
-    "build:win11:portable": "electron-builder --win portable --x64",
-    "build:win11:nsis": "electron-builder --win nsis --x64"
+    "build:win11": "npm run bundle:focus && electron-builder --win --x64",
+    "build:win11:portable": "npm run bundle:focus && electron-builder --win portable --x64",
+    "build:win11:nsis": "npm run bundle:focus && electron-builder --win nsis --x64"
   },
   "devDependencies": {
     "electron": "^35.0.0",
@@ -33,6 +34,7 @@
     "files": [
       "src/**/*",
       "assets/**/*",
+      "focus/**/*",
       "package.json"
     ],
     "win": {

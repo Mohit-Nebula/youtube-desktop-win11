@@ -1,5 +1,6 @@
 'use strict';
 
+const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -26,6 +27,7 @@ const {
   ensureVisibleBounds,
   isAllowedYouTubeUrl,
 } = require('./config-store');
+const { FocusEngine } = require('./focus-engine');
 const {
   buildCleanUserAgent,
   extractYouTubeUrlFromArgs,
@@ -45,6 +47,7 @@ const HISTORY_URL = 'https://www.youtube.com/feed/history';
 const WATCH_LATER_URL = 'https://www.youtube.com/playlist?list=WL';
 const PARTITION = 'persist:youtube';
 const ASSETS_DIR = path.join(__dirname, '..', 'assets');
+const FOCUS_DIR = path.join(__dirname, '..', 'focus');
 const ICON_PATH = path.join(ASSETS_DIR, 'icon.ico');
 const ICON_PNG_PATH = path.join(ASSETS_DIR, 'icon.png');
 const TRAY_ICON_PATH = path.join(ASSETS_DIR, 'tray-icon.png');
@@ -53,23 +56,46 @@ const SETTINGS_PAGE = path.join(__dirname, 'settings.html');
 const SETTINGS_PRELOAD = path.join(__dirname, 'settings-preload.js');
 const TITLEBAR_PAGE = path.join(__dirname, 'titlebar.html');
 const TITLEBAR_PRELOAD = path.join(__dirname, 'titlebar-preload.js');
+const FOCUS_UI_PRELOAD = path.join(__dirname, 'focus-ui-preload.js');
+const FOCUS_YT_PRELOAD = path.join(__dirname, 'focus-yt-preload.js');
+const FOCUS_POPUP_PAGE = path.join(FOCUS_DIR, 'popup.html');
+const FOCUS_HISTORY_PAGE = path.join(FOCUS_DIR, 'history.html');
+const FOCUS_BLOCKED_PAGE = path.join(FOCUS_DIR, 'blocked.html');
+const FOCUS_CONTENT_CSS_PATH = path.join(FOCUS_DIR, 'content.css');
 
 const TITLEBAR_HEIGHT = 36;
 const MINI_PLAYER_WIDTH = 480;
 const MINI_PLAYER_HEIGHT = 270 + TITLEBAR_HEIGHT;
 const MINI_PLAYER_MARGIN = 20;
 
+const YT_TAB_ID = 1;
+const HISTORY_TAB_ID = 2;
+const MAIN_WINDOW_ID = 1;
+const HISTORY_WINDOW_ID = 2;
+
+let focusContentCss = '';
+try {
+  focusContentCss = fs.readFileSync(FOCUS_CONTENT_CSS_PATH, 'utf8');
+} catch {
+  focusContentCss = '';
+}
+
 let configStore;
+let focusEngine;
 let mainWindow = null;
 let titlebarView = null;
 let youtubeView = null;
 let settingsWindow = null;
+let focusPopupWindow = null;
+let focusHistoryWindow = null;
 let tray = null;
 let isQuitting = false;
 let isMiniPlayer = false;
 let isHtmlFullscreen = false;
 let savedNormalState = null;
 let saveBoundsTimer = null;
+let injectedCssKey = null;
+let lastInjectedUrl = '';
 
 if (process.platform === 'win32') {
   app.setAppUserModelId('com.ytdesktop.win11');
@@ -80,6 +106,18 @@ function getConfigStore() {
     configStore = new ConfigStore(path.join(app.getPath('userData'), 'config.json'));
   }
   return configStore;
+}
+
+function getFocusEngine() {
+  if (!focusEngine) {
+    focusEngine = new FocusEngine(path.join(app.getPath('userData'), 'focus-storage.json'), {
+      onStorageChanged: (changes) => broadcastFocusStorageChanges(changes),
+      onStateChanged: () => pushTitlebarState(),
+      onOpenHistory: (view) => openFocusHistoryWindow(view),
+      onTriggerPip: () => triggerPipOnYouTube(),
+    });
+  }
+  return focusEngine;
 }
 
 // Disable GPU acceleration before app ready when user opts out.
@@ -101,7 +139,8 @@ app.on('second-instance', (_event, commandLine) => {
   const incomingUrl = extractYouTubeUrlFromArgs(commandLine);
   showMainWindow();
   if (incomingUrl && youtubeView && !youtubeView.webContents.isDestroyed()) {
-    youtubeView.webContents.loadURL(incomingUrl);
+    const redirected = getFocusEngine().shouldBlockShortsUrl(incomingUrl);
+    youtubeView.webContents.loadURL(redirected || incomingUrl);
   }
 });
 
@@ -112,6 +151,66 @@ function getYoutubeSession() {
 function getYoutubeWebContents() {
   if (!youtubeView || youtubeView.webContents.isDestroyed()) return null;
   return youtubeView.webContents;
+}
+
+function getAllFocusWebContents() {
+  const targets = [];
+  const ytWC = getYoutubeWebContents();
+  if (ytWC) targets.push(ytWC);
+  if (focusPopupWindow && !focusPopupWindow.isDestroyed()) {
+    targets.push(focusPopupWindow.webContents);
+  }
+  if (focusHistoryWindow && !focusHistoryWindow.isDestroyed()) {
+    targets.push(focusHistoryWindow.webContents);
+  }
+  return targets;
+}
+
+function broadcastFocusStorageChanges(changes) {
+  for (const wc of getAllFocusWebContents()) {
+    try {
+      wc.send('focus:storage-changed', changes);
+    } catch {
+      // Ignore destroyed webContents
+    }
+  }
+}
+
+function sendFocusMessageToYouTube(msg) {
+  const ytWC = getYoutubeWebContents();
+  if (!ytWC) return false;
+  try {
+    ytWC.send('focus:runtime-message', msg);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function triggerPipOnYouTube() {
+  const ytWC = getYoutubeWebContents();
+  if (!ytWC) return { status: 'no_tab' };
+  const sent = sendFocusMessageToYouTube({ action: 'ENTER_PIP_NOW' });
+  if (!sent) {
+    runPlaybackCommand('pip');
+  }
+  return { status: 'ok' };
+}
+
+function buildFocusFileUrlMap() {
+  const base = pathToFileURL(FOCUS_DIR).toString().replace(/\/?$/, '/');
+  return {
+    __base: base,
+    'history.html': pathToFileURL(FOCUS_HISTORY_PAGE).toString(),
+    'popup.html': pathToFileURL(FOCUS_POPUP_PAGE).toString(),
+    'blocked.html': pathToFileURL(FOCUS_BLOCKED_PAGE).toString(),
+    'icons/icon16.png': pathToFileURL(path.join(FOCUS_DIR, 'icons', 'icon16.png')).toString(),
+    'icons/icon48.png': pathToFileURL(path.join(FOCUS_DIR, 'icons', 'icon48.png')).toString(),
+    'icons/icon128.png': pathToFileURL(path.join(FOCUS_DIR, 'icons', 'icon128.png')).toString(),
+    'icons/focus16.png': pathToFileURL(path.join(FOCUS_DIR, 'icons', 'focus16.png')).toString(),
+    'icons/focus48.png': pathToFileURL(path.join(FOCUS_DIR, 'icons', 'focus48.png')).toString(),
+    'icons/focus128.png': pathToFileURL(path.join(FOCUS_DIR, 'icons', 'focus128.png')).toString(),
+  };
 }
 
 function getStartUrl(argv) {
@@ -144,12 +243,7 @@ function layoutViews() {
   const barHeight = isHtmlFullscreen ? 0 : TITLEBAR_HEIGHT;
 
   if (titlebarView && !titlebarView.webContents.isDestroyed()) {
-    titlebarView.setBounds({
-      x: 0,
-      y: 0,
-      width,
-      height: barHeight,
-    });
+    titlebarView.setBounds({ x: 0, y: 0, width, height: barHeight });
   }
   if (youtubeView && !youtubeView.webContents.isDestroyed()) {
     youtubeView.setBounds({
@@ -172,8 +266,13 @@ function pushTitlebarState() {
     canGoForward: navHistory ? navHistory.canGoForward() : Boolean(wc?.canGoForward()),
     isMiniPlayer,
     alwaysOnTop: isMiniPlayer ? true : Boolean(getConfigStore().get('alwaysOnTop')),
+    focus: getFocusEngine().getSummary(),
   };
-  titlebarView.webContents.send('titlebar:state', state);
+  try {
+    titlebarView.webContents.send('titlebar:state', state);
+  } catch {
+    // Ignore transient teardown
+  }
 }
 
 function showMainWindow() {
@@ -181,11 +280,10 @@ function showMainWindow() {
     createMainWindow();
     return;
   }
-  if (mainWindow.isMinimized()) {
-    mainWindow.restore();
-  }
+  if (mainWindow.isMinimized()) mainWindow.restore();
   mainWindow.show();
   mainWindow.focus();
+  getFocusEngine().setYouTubeActive(true);
 }
 
 function toggleMainWindowVisibility() {
@@ -195,6 +293,7 @@ function toggleMainWindowVisibility() {
   }
   if (mainWindow.isVisible() && !mainWindow.isMinimized()) {
     mainWindow.hide();
+    getFocusEngine().setYouTubeActive(false);
   } else {
     showMainWindow();
   }
@@ -206,7 +305,10 @@ function navigateTo(url) {
   }
   showMainWindow();
   const wc = getYoutubeWebContents();
-  if (wc) wc.loadURL(url);
+  if (wc) {
+    const redirected = getFocusEngine().shouldBlockShortsUrl(url);
+    wc.loadURL(redirected || url);
+  }
 }
 
 function runPlaybackCommand(action) {
@@ -264,10 +366,7 @@ function scheduleSaveWindowState() {
     if (mainWindow.isMinimized()) return;
     const isMaximized = mainWindow.isMaximized();
     const bounds = isMaximized ? mainWindow.getNormalBounds() : mainWindow.getBounds();
-    getConfigStore().update({
-      windowBounds: bounds,
-      isMaximized,
-    });
+    getConfigStore().update({ windowBounds: bounds, isMaximized });
   }, 400);
 }
 
@@ -316,9 +415,7 @@ function toggleMiniPlayer() {
       const safeBounds = ensureVisibleBounds(restore.bounds, screen.getAllDisplays());
       mainWindow.setBounds(safeBounds);
       mainWindow.setAlwaysOnTop(Boolean(restore.alwaysOnTop), 'floating');
-      if (restore.isMaximized) {
-        mainWindow.maximize();
-      }
+      if (restore.isMaximized) mainWindow.maximize();
     } else {
       mainWindow.setAlwaysOnTop(store.get('alwaysOnTop'), 'floating');
     }
@@ -351,7 +448,7 @@ function registerGlobalMediaKeys() {
     try {
       globalShortcut.register(accelerator, handler);
     } catch {
-      // Another app may hold the key; ignore gracefully.
+      // Another app may hold the key
     }
   }
 }
@@ -363,8 +460,112 @@ function applyLoginItemSettings(openAtLogin) {
       args: getConfigStore().get('startMinimized') ? ['--minimized'] : [],
     });
   } catch {
-    // Restricted or non-packaged environment.
+    // Restricted or non-packaged environment
   }
+}
+
+function openFocusPopup() {
+  if (focusPopupWindow && !focusPopupWindow.isDestroyed()) {
+    focusPopupWindow.show();
+    focusPopupWindow.focus();
+    return;
+  }
+
+  let x;
+  let y;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    const mb = mainWindow.getBounds();
+    x = Math.round(mb.x + mb.width - 440);
+    y = Math.round(mb.y + TITLEBAR_HEIGHT + 8);
+  }
+
+  focusPopupWindow = new BrowserWindow({
+    width: 426,
+    height: 700,
+    minWidth: 416,
+    minHeight: 520,
+    x,
+    y,
+    resizable: true,
+    minimizable: false,
+    maximizable: false,
+    parent: mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined,
+    title: 'YouTube Focus & Tracker',
+    backgroundColor: '#000000',
+    backgroundMaterial: 'mica',
+    roundedCorners: true,
+    icon: createWindowIcon(),
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: FOCUS_UI_PRELOAD,
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      spellcheck: false,
+    },
+  });
+
+  focusPopupWindow.setMenu(null);
+  focusPopupWindow.loadFile(FOCUS_POPUP_PAGE);
+  focusPopupWindow.on('closed', () => {
+    focusPopupWindow = null;
+  });
+}
+
+function openFocusHistoryWindow(view = 'today') {
+  const hashMap = { past: 'past-days', settings: 'settings' };
+  const hash = hashMap[view] || '';
+
+  if (focusHistoryWindow && !focusHistoryWindow.isDestroyed()) {
+    if (hash) {
+      focusHistoryWindow.loadFile(FOCUS_HISTORY_PAGE, { hash });
+    } else {
+      focusHistoryWindow.loadFile(FOCUS_HISTORY_PAGE);
+    }
+    focusHistoryWindow.show();
+    focusHistoryWindow.focus();
+    return;
+  }
+
+  focusHistoryWindow = new BrowserWindow({
+    width: 1080,
+    height: 760,
+    minWidth: 720,
+    minHeight: 520,
+    title: 'Focus Dashboard, Watch History & Settings',
+    backgroundColor: '#0a0a0a',
+    backgroundMaterial: 'mica',
+    roundedCorners: true,
+    icon: createWindowIcon(),
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: FOCUS_UI_PRELOAD,
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      spellcheck: false,
+    },
+  });
+
+  focusHistoryWindow.setMenu(null);
+  if (hash) {
+    focusHistoryWindow.loadFile(FOCUS_HISTORY_PAGE, { hash });
+  } else {
+    focusHistoryWindow.loadFile(FOCUS_HISTORY_PAGE);
+  }
+  focusHistoryWindow.webContents.setWindowOpenHandler(({ url }) => {
+    if (isAllowedYouTubeUrl(url)) {
+      navigateTo(url);
+      return { action: 'deny' };
+    }
+    if (isSafeExternalUrl(url)) {
+      shell.openExternal(url);
+    }
+    return { action: 'deny' };
+  });
+  focusHistoryWindow.on('closed', () => {
+    focusHistoryWindow = null;
+  });
 }
 
 function openSettingsWindow() {
@@ -417,7 +618,7 @@ function buildAppMenuTemplate() {
         { label: 'History', click: () => navigateTo(HISTORY_URL) },
         { label: 'Watch Later', click: () => navigateTo(WATCH_LATER_URL) },
         { type: 'separator' },
-        { label: 'Settings…', accelerator: 'CmdOrCtrl+,', click: openSettingsWindow },
+        { label: 'App Settings…', accelerator: 'CmdOrCtrl+,', click: openSettingsWindow },
         { type: 'separator' },
         {
           label: 'Quit YouTube Desktop',
@@ -427,6 +628,15 @@ function buildAppMenuTemplate() {
             app.quit();
           },
         },
+      ],
+    },
+    {
+      label: 'Focus',
+      submenu: [
+        { label: 'Focus Controls Popup', accelerator: 'Alt+F', click: openFocusPopup },
+        { label: 'Watch History & Dashboard', accelerator: 'Alt+H', click: () => openFocusHistoryWindow('today') },
+        { label: 'Past Days Watch History', click: () => openFocusHistoryWindow('past') },
+        { label: 'Focus Settings', click: () => openFocusHistoryWindow('settings') },
       ],
     },
     {
@@ -523,13 +733,19 @@ function buildAppMenuTemplate() {
           },
         },
         { type: 'separator' },
-        { label: 'Hide to Tray', click: () => mainWindow?.hide() },
+        {
+          label: 'Hide to Tray',
+          click: () => {
+            mainWindow?.hide();
+            getFocusEngine().setYouTubeActive(false);
+          },
+        },
       ],
     },
     {
       label: 'Help',
       submenu: [
-        { label: 'Settings', click: openSettingsWindow },
+        { label: 'App Settings', click: openSettingsWindow },
         {
           label: 'Toggle Developer Tools',
           accelerator: 'F12',
@@ -547,6 +763,9 @@ function buildTrayMenuTemplate() {
   const visible = mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible();
   return [
     { label: visible ? 'Hide YouTube' : 'Show YouTube', click: toggleMainWindowVisibility },
+    { type: 'separator' },
+    { label: 'Focus Controls (Alt+F)', click: openFocusPopup },
+    { label: 'Watch History & Dashboard (Alt+H)', click: () => openFocusHistoryWindow('today') },
     { type: 'separator' },
     { label: 'Play / Pause', click: () => runPlaybackCommand('togglePlay') },
     { label: 'Next Video', click: () => runPlaybackCommand('next') },
@@ -573,7 +792,7 @@ function buildTrayMenuTemplate() {
     { type: 'separator' },
     { label: 'Home', click: () => navigateTo(HOME_URL) },
     { label: 'Subscriptions', click: () => navigateTo(SUBSCRIPTIONS_URL) },
-    { label: 'Settings…', click: openSettingsWindow },
+    { label: 'App Settings…', click: openSettingsWindow },
     { type: 'separator' },
     {
       label: 'Quit',
@@ -594,7 +813,7 @@ function refreshMenus() {
 
 function createTray() {
   tray = new Tray(createTrayIcon());
-  tray.setToolTip('YouTube Desktop (Windows 11)');
+  tray.setToolTip('YouTube Desktop — Focus & Tracker (Windows 11)');
   tray.setContextMenu(Menu.buildFromTemplate(buildTrayMenuTemplate()));
   tray.on('click', toggleMainWindowVisibility);
   tray.on('double-click', showMainWindow);
@@ -614,6 +833,25 @@ function setupSessionPermissions() {
   });
 }
 
+async function injectFocusCssIfYouTube(ytWC) {
+  if (!focusContentCss || ytWC.isDestroyed()) return;
+  const currentUrl = ytWC.getURL() || '';
+  if (!isAllowedYouTubeUrl(currentUrl)) {
+    injectedCssKey = null;
+    lastInjectedUrl = currentUrl;
+    return;
+  }
+  if (injectedCssKey && lastInjectedUrl.startsWith('https://www.youtube.com')) {
+    return;
+  }
+  try {
+    injectedCssKey = await ytWC.insertCSS(focusContentCss, { cssOrigin: 'user' });
+    lastInjectedUrl = currentUrl;
+  } catch {
+    // Ignore transient navigation errors
+  }
+}
+
 function createMainWindow() {
   const store = getConfigStore();
   const safeBounds = ensureVisibleBounds(store.get('windowBounds'), screen.getAllDisplays());
@@ -621,11 +859,10 @@ function createMainWindow() {
     store.get('startMinimized') || process.argv.includes('--minimized');
   const startUrl = getStartUrl(process.argv);
 
-  // Windows 11 native window: Mica material, rounded corners, Snap Layouts overlay.
   mainWindow = new BaseWindow({
     ...safeBounds,
-    minWidth: 460,
-    minHeight: 320,
+    minWidth: 520,
+    minHeight: 340,
     show: false,
     title: 'YouTube',
     backgroundColor: '#0f0f11',
@@ -655,10 +892,11 @@ function createMainWindow() {
   titlebarView.setBackgroundColor('#141417');
   titlebarView.webContents.loadFile(TITLEBAR_PAGE);
 
-  // 2) Isolated remote YouTube view (no preload bridge exposed to web content).
+  // 2) Isolated YouTube view running Focus content script cleanly in isolated world.
   youtubeView = new WebContentsView({
     webPreferences: {
       partition: PARTITION,
+      preload: FOCUS_YT_PRELOAD,
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -681,13 +919,26 @@ function createMainWindow() {
   mainWindow.on('move', scheduleSaveWindowState);
   mainWindow.on('maximize', layoutViews);
   mainWindow.on('unmaximize', layoutViews);
-  mainWindow.on('show', refreshMenus);
-  mainWindow.on('hide', refreshMenus);
+  mainWindow.on('show', () => {
+    getFocusEngine().setYouTubeActive(true);
+    refreshMenus();
+  });
+  mainWindow.on('hide', () => {
+    getFocusEngine().setYouTubeActive(false);
+    refreshMenus();
+  });
+  mainWindow.on('minimize', () => {
+    const settings = getFocusEngine().storageGet('yt_focus_settings').yt_focus_settings;
+    if (settings?.autoPipOnTabSwitch) {
+      sendFocusMessageToYouTube({ action: 'AUTO_PIP_TRIGGER', reason: 'minimize' });
+    }
+  });
 
   mainWindow.on('close', (event) => {
     if (!isQuitting && getConfigStore().get('closeToTray')) {
       event.preventDefault();
       mainWindow.hide();
+      getFocusEngine().setYouTubeActive(false);
       refreshMenus();
       return;
     }
@@ -695,9 +946,14 @@ function createMainWindow() {
   });
 
   mainWindow.on('closed', () => {
+    getFocusEngine().setYouTubeActive(false);
     mainWindow = null;
     titlebarView = null;
     youtubeView = null;
+  });
+
+  ytWC.on('dom-ready', () => {
+    injectFocusCssIfYouTube(ytWC);
   });
 
   ytWC.on('page-title-updated', (_event, title) => {
@@ -709,6 +965,9 @@ function createMainWindow() {
   });
 
   ytWC.on('did-navigate', (_event, url) => {
+    injectedCssKey = null;
+    lastInjectedUrl = '';
+    injectFocusCssIfYouTube(ytWC);
     if (isAllowedYouTubeUrl(url)) {
       getConfigStore().set('lastUrl', url);
     }
@@ -716,7 +975,13 @@ function createMainWindow() {
   });
 
   ytWC.on('did-navigate-in-page', (_event, url, isMainFrame) => {
-    if (isMainFrame && isAllowedYouTubeUrl(url)) {
+    if (!isMainFrame) return;
+    const redirected = getFocusEngine().shouldBlockShortsUrl(url);
+    if (redirected) {
+      ytWC.loadURL(redirected);
+      return;
+    }
+    if (isAllowedYouTubeUrl(url)) {
       getConfigStore().set('lastUrl', url);
     }
     pushTitlebarState();
@@ -724,6 +989,7 @@ function createMainWindow() {
 
   ytWC.on('did-finish-load', () => {
     ytWC.setZoomFactor(getConfigStore().get('zoomFactor'));
+    injectFocusCssIfYouTube(ytWC);
     pushTitlebarState();
   });
 
@@ -745,6 +1011,13 @@ function createMainWindow() {
 
   ytWC.on('will-navigate', (event, url) => {
     if (url.startsWith(pathToFileURL(OFFLINE_PAGE).toString())) return;
+    if (url.startsWith(pathToFileURL(FOCUS_BLOCKED_PAGE).toString())) return;
+    const redirected = getFocusEngine().shouldBlockShortsUrl(url);
+    if (redirected) {
+      event.preventDefault();
+      ytWC.loadURL(redirected);
+      return;
+    }
     if (isAllowedInternalUrl(url)) return;
     event.preventDefault();
     if (isSafeExternalUrl(url)) {
@@ -773,7 +1046,8 @@ function createMainWindow() {
       };
     }
     if (isAllowedYouTubeUrl(url)) {
-      ytWC.loadURL(url);
+      const redirected = getFocusEngine().shouldBlockShortsUrl(url);
+      ytWC.loadURL(redirected || url);
       return { action: 'deny' };
     }
     if (isSafeExternalUrl(url)) {
@@ -794,7 +1068,6 @@ function createMainWindow() {
     });
   });
 
-  // Keyboard shortcuts directly inside the YouTube view (F5, Alt+Left/Right, Ctrl+H, etc.)
   ytWC.on('before-input-event', (event, input) => {
     if (input.type !== 'keyDown') return;
     if (input.key === 'F5' && !input.control && !input.alt) {
@@ -809,6 +1082,12 @@ function createMainWindow() {
     } else if (input.alt && input.key === 'ArrowRight') {
       event.preventDefault();
       if (ytWC.canGoForward()) ytWC.goForward();
+    } else if (input.alt && input.key.toLowerCase() === 'f' && !input.control) {
+      event.preventDefault();
+      openFocusPopup();
+    } else if (input.alt && input.key.toLowerCase() === 'h' && !input.control) {
+      event.preventDefault();
+      openFocusHistoryWindow('today');
     } else if (input.control && input.shift && input.key.toLowerCase() === 'm') {
       event.preventDefault();
       toggleMiniPlayer();
@@ -828,13 +1107,15 @@ function createMainWindow() {
     }
   });
 
-  ytWC.loadURL(startUrl);
+  const redirectedStart = getFocusEngine().shouldBlockShortsUrl(startUrl);
+  ytWC.loadURL(redirectedStart || startUrl);
 
   if (store.get('isMaximized') && !startMinimized) {
     mainWindow.maximize();
   }
   if (!startMinimized) {
     mainWindow.show();
+    getFocusEngine().setYouTubeActive(true);
   }
   refreshMenus();
   pushTitlebarState();
@@ -859,6 +1140,13 @@ function registerIpcHandlers() {
     }
   };
 
+  const assertFocusSender = (event) => {
+    const allowed = getAllFocusWebContents();
+    if (!allowed.includes(event.sender)) {
+      throw new Error('Unauthorized Focus IPC sender');
+    }
+  };
+
   ipcMain.handle('titlebar:get-state', (event) => {
     assertTitlebarSender(event);
     const wc = getYoutubeWebContents();
@@ -868,6 +1156,7 @@ function registerIpcHandlers() {
       canGoForward: Boolean(wc?.canGoForward()),
       isMiniPlayer,
       alwaysOnTop: isMiniPlayer ? true : Boolean(getConfigStore().get('alwaysOnTop')),
+      focus: getFocusEngine().getSummary(),
     };
   });
 
@@ -886,6 +1175,12 @@ function registerIpcHandlers() {
         break;
       case 'home':
         navigateTo(HOME_URL);
+        break;
+      case 'focus':
+        openFocusPopup();
+        break;
+      case 'history':
+        openFocusHistoryWindow('today');
         break;
       case 'pip':
         runPlaybackCommand('pip');
@@ -908,6 +1203,193 @@ function registerIpcHandlers() {
     }
   });
 
+  // Focus extension IPC handlers
+  ipcMain.on('focus:get-file-urls', (event) => {
+    if (
+      focusPopupWindow && !focusPopupWindow.isDestroyed() && event.sender === focusPopupWindow.webContents ||
+      focusHistoryWindow && !focusHistoryWindow.isDestroyed() && event.sender === focusHistoryWindow.webContents
+    ) {
+      event.returnValue = buildFocusFileUrlMap();
+      return;
+    }
+    event.returnValue = {};
+  });
+
+  ipcMain.handle('focus:storage-get', (event, keys) => {
+    assertFocusSender(event);
+    return getFocusEngine().storageGet(keys);
+  });
+
+  ipcMain.handle('focus:storage-set', (event, items) => {
+    assertFocusSender(event);
+    getFocusEngine().storageSet(items);
+    return true;
+  });
+
+  ipcMain.handle('focus:storage-remove', (event, keys) => {
+    assertFocusSender(event);
+    getFocusEngine().storageRemove(keys);
+    return true;
+  });
+
+  ipcMain.handle('focus:runtime-message', (event, msg) => {
+    assertFocusSender(event);
+    return getFocusEngine().handleMessage(msg);
+  });
+
+  ipcMain.on('focus:port-connect', (event, name) => {
+    if (!getAllFocusWebContents().includes(event.sender)) return;
+    if (name === 'yt_focus_heartbeat') {
+      getFocusEngine().setYouTubeActive(true);
+    }
+  });
+
+  ipcMain.on('focus:port-disconnect', (event, name) => {
+    if (!getAllFocusWebContents().includes(event.sender)) return;
+    if (name === 'yt_focus_heartbeat' && (!mainWindow || mainWindow.isDestroyed() || !mainWindow.isVisible())) {
+      getFocusEngine().setYouTubeActive(false);
+    }
+  });
+
+  ipcMain.handle('focus:tabs-query', (event, queryInfo) => {
+    assertFocusSender(event);
+    const tabs = [];
+    const ytWC = getYoutubeWebContents();
+    const ytUrl = ytWC ? ytWC.getURL() : HOME_URL;
+    const ytTab = {
+      id: YT_TAB_ID,
+      windowId: MAIN_WINDOW_ID,
+      active: true,
+      audible: Boolean(ytWC?.isCurrentlyAudible()),
+      url: ytUrl,
+      title: ytWC ? ytWC.getTitle() : 'YouTube',
+      index: 0,
+    };
+
+    const histTab = focusHistoryWindow && !focusHistoryWindow.isDestroyed()
+      ? {
+          id: HISTORY_TAB_ID,
+          windowId: HISTORY_WINDOW_ID,
+          active: true,
+          url: focusHistoryWindow.webContents.getURL(),
+          title: 'Focus Dashboard',
+          index: 0,
+        }
+      : null;
+
+    const urlFilter = queryInfo?.url;
+    const matchUrl = (url, pattern) => {
+      if (!pattern) return true;
+      const list = Array.isArray(pattern) ? pattern : [pattern];
+      return list.some((p) => {
+        if (typeof p !== 'string') return false;
+        if (p.includes('youtube.com/watch')) return url.includes('youtube.com/watch');
+        if (p.includes('youtube.com')) return url.includes('youtube.com');
+        if (p.includes('open.spotify.com')) return url.includes('open.spotify.com');
+        return url.startsWith(p.replace(/\*+$/, ''));
+      });
+    };
+
+    if (matchUrl(ytTab.url, urlFilter)) tabs.push(ytTab);
+    if (histTab && matchUrl(histTab.url, urlFilter)) tabs.push(histTab);
+    return tabs;
+  });
+
+  ipcMain.handle('focus:tabs-create', (event, opts) => {
+    assertFocusSender(event);
+    const url = opts?.url || '';
+    if (url.includes('history.html')) {
+      const view = url.includes('#past-days')
+        ? 'past'
+        : url.includes('#settings')
+          ? 'settings'
+          : 'today';
+      openFocusHistoryWindow(view);
+      return { id: HISTORY_TAB_ID, windowId: HISTORY_WINDOW_ID, url };
+    }
+    if (url.includes('blocked.html')) {
+      getYoutubeWebContents()?.loadFile(FOCUS_BLOCKED_PAGE);
+      showMainWindow();
+      return { id: YT_TAB_ID, windowId: MAIN_WINDOW_ID, url };
+    }
+    if (isAllowedYouTubeUrl(url)) {
+      navigateTo(url);
+      return { id: YT_TAB_ID, windowId: MAIN_WINDOW_ID, url };
+    }
+    if (isSafeExternalUrl(url)) {
+      shell.openExternal(url);
+    }
+    return { id: -1, url };
+  });
+
+  ipcMain.handle('focus:tabs-update', (event, { tabId, props }) => {
+    assertFocusSender(event);
+    const url = props?.url || '';
+    if (tabId === HISTORY_TAB_ID || url.includes('history.html')) {
+      const view = url.includes('#past-days')
+        ? 'past'
+        : url.includes('#settings')
+          ? 'settings'
+          : 'today';
+      openFocusHistoryWindow(view);
+      return { id: HISTORY_TAB_ID, windowId: HISTORY_WINDOW_ID };
+    }
+    if (url.includes('blocked.html')) {
+      getYoutubeWebContents()?.loadFile(FOCUS_BLOCKED_PAGE);
+      showMainWindow();
+      return { id: YT_TAB_ID, windowId: MAIN_WINDOW_ID };
+    }
+    if (url && isAllowedYouTubeUrl(url)) {
+      navigateTo(url);
+    } else if (props?.active) {
+      showMainWindow();
+    }
+    return { id: YT_TAB_ID, windowId: MAIN_WINDOW_ID };
+  });
+
+  ipcMain.handle('focus:tabs-get-current', (event) => {
+    assertFocusSender(event);
+    if (focusHistoryWindow && !focusHistoryWindow.isDestroyed() && event.sender === focusHistoryWindow.webContents) {
+      return { id: HISTORY_TAB_ID, windowId: HISTORY_WINDOW_ID };
+    }
+    return { id: YT_TAB_ID, windowId: MAIN_WINDOW_ID };
+  });
+
+  ipcMain.handle('focus:tabs-remove', (event, tabIds) => {
+    assertFocusSender(event);
+    const ids = Array.isArray(tabIds) ? tabIds : [tabIds];
+    if (ids.includes(HISTORY_TAB_ID) && focusHistoryWindow && !focusHistoryWindow.isDestroyed()) {
+      focusHistoryWindow.close();
+      return true;
+    }
+    // Returning from blocked.html back to YouTube home (or hide window if still blocked)
+    const ytWC = getYoutubeWebContents();
+    if (ytWC) {
+      const locked = getFocusEngine().isStrictlyLocked();
+      if (locked && !getFocusEngine().getSummary().timerBlocked) {
+        ytWC.loadURL(HOME_URL);
+      } else if (getFocusEngine().getSummary().timerBlocked) {
+        mainWindow?.hide();
+        getFocusEngine().setYouTubeActive(false);
+      } else {
+        ytWC.loadURL(HOME_URL);
+      }
+    }
+    return true;
+  });
+
+  ipcMain.handle('focus:windows-update', (event, { windowId, info }) => {
+    assertFocusSender(event);
+    const target = windowId === HISTORY_WINDOW_ID ? focusHistoryWindow : mainWindow;
+    if (target && !target.isDestroyed() && info?.focused) {
+      if (target.isMinimized()) target.restore();
+      target.show();
+      target.focus();
+    }
+    return { id: windowId };
+  });
+
+  // App Settings IPC handlers
   ipcMain.handle('settings:get', (event) => {
     assertSettingsSender(event);
     return getConfigStore().getAll();
@@ -916,7 +1398,6 @@ function registerIpcHandlers() {
   ipcMain.handle('settings:save', (event, patch) => {
     assertSettingsSender(event);
     const updated = getConfigStore().update(patch);
-
     if (mainWindow && !mainWindow.isDestroyed() && !isMiniPlayer) {
       mainWindow.setAlwaysOnTop(updated.alwaysOnTop, 'floating');
     }
@@ -967,7 +1448,6 @@ function registerIpcHandlers() {
 }
 
 app.whenReady().then(() => {
-  // Enforce Windows 11 (Build 22000+) exclusivity at runtime.
   if (!isWindows11(process.platform, os.release())) {
     dialog.showErrorBox(
       'Windows 11 Required',
@@ -981,6 +1461,7 @@ app.whenReady().then(() => {
   nativeTheme.themeSource = 'dark';
   setupSessionPermissions();
   registerIpcHandlers();
+  getFocusEngine().start();
   createTray();
   createMainWindow();
   refreshMenus();
@@ -991,6 +1472,7 @@ app.whenReady().then(() => {
 app.on('before-quit', () => {
   isQuitting = true;
   clearTimeout(saveBoundsTimer);
+  if (focusEngine) focusEngine.stop();
 });
 
 app.on('will-quit', () => {

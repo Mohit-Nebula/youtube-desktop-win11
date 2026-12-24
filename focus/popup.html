@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>YouTube Focus & Tracker</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <div class="popup-container">
+    <!-- Header -->
+    <header class="popup-header">
+      <div class="logo-area">
+        <div class="logo-icon">
+          <img src="icons/icon48.png" alt="YouTube Focus Logo" width="34" height="34">
+        </div>
+        <div class="logo-text">
+          <h1>YouTube Focus</h1>
+          <p>Watch Time · Tracker · Focus</p>
+        </div>
+      </div>
+      <div class="header-right-actions">
+        <button class="icon-win-btn icon-brand-btn" id="headerHistoryBtn" title="Open Dashboard, History &amp; Settings in Next Tab (Alt+H)">
+          <img src="icons/focus48.png" alt="Focus Watch History" width="20" height="20">
+        </button>
+        <button class="icon-win-btn" id="headerThemeBtn" title="Switch Theme (Dark / Blue / Purple / White)">🎨</button>
+        <div class="header-status-badge" id="headerLockBadge" style="display: none;">🔒 Strict</div>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="popup-tabs">
+      <button class="tab-btn active" id="tabBtnToday" data-tab="today">📺 Watch</button>
+      <button class="tab-btn" id="tabBtnSpotify" data-tab="spotify">🟢 Spotify</button>
+      <button class="tab-btn" id="tabBtnPomodoro" data-tab="pomodoro">🍅 Focus</button>
+      <button class="tab-btn" id="tabBtnHistory" data-tab="history">📅 Past</button>
+    </nav>
+
+    <!-- Tab 1: Today Watch Time & Focus Controls -->
+    <main class="tab-content active" id="tabContentToday">
+      <!-- 3 Stats Summary Cards -->
+      <section class="stats-grid-3">
+        <div class="stat-card">
+          <div class="stat-top">
+            <span class="stat-icon">⏱️</span>
+            <span class="stat-title">Watch Time</span>
+          </div>
+          <div class="stat-value time-val" id="todayWatchTime">0m 0s</div>
+          <div class="stat-sub">Video playing</div>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-top">
+            <span class="stat-icon">🌐</span>
+            <span class="stat-title">Total Open</span>
+          </div>
+          <div class="stat-value open-val" id="todayOpenTime">0m 0s</div>
+          <div class="stat-sub">Tab session time</div>
+        </div>
+
+        <div class="stat-card">
+          <div class="stat-top">
+            <span class="stat-icon">🎬</span>
+            <span class="stat-title">Videos</span>
+          </div>
+          <div class="stat-value count-val" id="todayVideoCount">0</div>
+          <div class="stat-sub">Played (2s+)</div>
+        </div>
+      </section>
+
+      <!-- Today's Channel Name + Play Time Box -->
+      <div class="section-heading">📺 AAJ KE CHANNELS (NAME • PLAY TIME)</div>
+      <section class="today-channels-card" id="popupTodayChannelsList">
+        <div class="empty-ch-note">Koi video play karein — Channel Name &amp; Play Time yahan dikhega</div>
+      </section>
+
+      <!-- Active Timer Status Card -->
+      <section class="timer-card" id="timerStatusCard">
+        <div class="timer-card-header">
+          <span class="timer-icon">⏳</span>
+          <span class="timer-title" id="timerCardTitle">Time Limit Session</span>
+          <span class="timer-badge" id="timerBadge">Inactive</span>
+        </div>
+        <div class="timer-remaining" id="timerRemainingDisplay">--:--</div>
+        <div class="timer-controls">
+          <div class="timer-input-group" id="timerInputGroup">
+            <input type="number" id="popupTimerInput" min="1" max="480" placeholder="Minutes (e.g. 30)">
+            <button class="action-btn start-btn" id="popupStartTimerBtn">Start</button>
+          </div>
+          <button class="action-btn stop-btn" id="popupStopTimerBtn" style="display: none;">Stop Session</button>
+        </div>
+        <div class="quick-chips" id="popupTimerChips">
+          <button class="chip" data-min="10">10m</button>
+          <button class="chip" data-min="15">15m</button>
+          <button class="chip" data-min="30">30m</button>
+          <button class="chip" data-min="60">1h</button>
+        </div>
+      </section>
+
+      <!-- Toggles List (Controls) -->
+      <div class="section-heading">CONTROLS <span class="lock-indicator" id="controlsLockIndicator" style="display:none">🔒 Locked</span></div>
+      <section class="settings-list" id="controlsSettingsList">
+        <div class="setting-row">
+          <div class="setting-info">
+            <span class="setting-title">🎬 Pure Video Mode (Animated)</span>
+            <span class="setting-desc">Video play hone par smooth animation ke saath keval video dikhe</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="popupPureVideoMode">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <span class="setting-title">Ask Timer Popup on Open</span>
+            <span class="setting-desc">YouTube open karte samay timer popup dikhaye</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="popupSessionPrompt">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <span class="setting-title">Block YouTube Shorts</span>
+            <span class="setting-desc">Hides shelves, buttons &amp; redirects /shorts</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="popupBlockShorts">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <span class="setting-title">Block Infinite Scroll</span>
+            <span class="setting-desc">Stops endless feed loading on home</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="popupBlockScroll">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <span class="setting-title">Blur Thumbnails</span>
+            <span class="setting-desc">Hide clickbait images &amp; show titles only</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="popupBlurThumbnails">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-row slider-row">
+          <div class="setting-info">
+            <span class="setting-title">Blur Effect Intensity</span>
+            <span class="setting-desc">Kam ya zyada blur adjust karein</span>
+          </div>
+          <div class="range-wrap">
+            <input type="range" class="mini-range" id="popupBlurIntensity" min="2" max="32" step="1" value="14">
+            <span class="range-badge" id="popupBlurVal">14px</span>
+          </div>
+        </div>
+
+        <div class="setting-row mini-chips-setting">
+          <label class="mini-chk"><input type="checkbox" id="popupBlurHome"> Home</label>
+          <label class="mini-chk"><input type="checkbox" id="popupBlurSidebar"> Sidebar</label>
+          <label class="mini-chk"><input type="checkbox" id="popupBlurEnd"> End-Screen</label>
+          <label class="mini-chk"><input type="checkbox" id="popupBlurAvatars"> Avatars</label>
+          <label class="mini-chk"><input type="checkbox" id="popupBlurSpotify"> Spotify</label>
+          <label class="mini-chk"><input type="checkbox" id="popupBlurHover"> Hover Reveal</label>
+          <label class="mini-chk"><input type="checkbox" id="popupBlurUi"> Glass UI</label>
+        </div>
+
+        <div class="setting-row slider-row">
+          <div class="setting-info">
+            <span class="setting-title">Blur Grayscale (B&amp;W)</span>
+            <span class="setting-desc">Color kam ya zyada karein</span>
+          </div>
+          <div class="range-wrap">
+            <input type="range" class="mini-range" id="popupBlurGrayscale" min="0" max="100" step="5" value="70">
+            <span class="range-badge" id="popupBlurGrayVal">70%</span>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <span class="setting-title">Hide Recommended Sidebar</span>
+            <span class="setting-desc">Cleanly hides related videos on watch page</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="popupHideRecommended">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <span class="setting-title">Hide Comments</span>
+            <span class="setting-desc">Cleanly hides comment section below player</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="popupHideComments">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <span class="setting-title">Hide Home Feed</span>
+            <span class="setting-desc">Search-only YouTube homepage</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="popupHideHomeFeed">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <span class="setting-title">Hide End-Screen Cards</span>
+            <span class="setting-desc">Removes video suggestions at end/pause</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="popupHideEndScreens">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <span class="setting-title">Auto-Pause on Tab Switch</span>
+            <span class="setting-desc">Video pauses when switching to another tab</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="popupAutoPause">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <span class="setting-title">📌 Auto PiP (Tab / Minimize)</span>
+            <span class="setting-desc">Tab change ya Chrome minimize par floating video</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="popupAutoPip">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-row slider-row">
+          <div class="setting-info">
+            <span class="setting-title">PiP Window Size</span>
+            <span class="setting-desc">Document PiP width × height</span>
+          </div>
+          <div class="range-wrap">
+            <input type="range" class="mini-range" id="popupPipWidth" min="240" max="960" step="20" value="480">
+            <span class="range-badge wide" id="popupPipVal">480×270</span>
+          </div>
+        </div>
+
+        <div class="setting-row slider-row">
+          <div class="setting-info">
+            <span class="setting-title">⚡ Animation Scale</span>
+            <span class="setting-desc">0x Off · 0.5x Fast · 1x Normal · 2x Slow</span>
+          </div>
+          <div class="range-wrap">
+            <input type="range" class="mini-range" id="popupAnimScale" min="0" max="2.5" step="0.25" value="1">
+            <span class="range-badge" id="popupAnimVal">1x</span>
+          </div>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <span class="setting-title">Strict / Anti-Cheat Mode</span>
+            <span class="setting-desc">Lock settings &amp; timer behind 50-word typing test</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="popupStrictMode">
+            <span class="slider"></span>
+          </label>
+        </div>
+      </section>
+
+      <footer class="tab-footer">
+        <button class="full-history-action-btn" id="popupTodayOpenHistoryBtn">📅 Pichle Din Ka Watch History Dekhein (Click) ↗</button>
+      </footer>
+    </main>
+
+    <!-- Tab 2: Spotify View -->
+    <main class="tab-content" id="tabContentSpotify">
+      <section class="spotify-banner-card">
+        <div class="spotify-banner-left">
+          <div class="spotify-banner-icon">🎵</div>
+          <div>
+            <div class="spotify-banner-title">Spotify Web Player</div>
+            <div class="spotify-banner-sub" id="popupSpotifyStatusText">Desktop Layout · Ad/Upsell Clean</div>
+          </div>
+        </div>
+        <button class="action-btn start-btn spotify-open-btn" id="openSpotifyTabBtn">Open ↗</button>
+      </section>
+
+      <div class="section-heading">🎨 THEME (SPOTIFY + POPUP + PANEL)</div>
+      <div class="popup-theme-chips" id="popupThemeChips">
+        <button class="popup-theme-chip" data-theme="spotify-dark">🟢 Dark</button>
+        <button class="popup-theme-chip" data-theme="midnight-blue">🔵 Blue</button>
+        <button class="popup-theme-chip" data-theme="royal-purple">🟣 Purple</button>
+        <button class="popup-theme-chip" data-theme="pure-white">🤍 White</button>
+      </div>
+
+      <div class="section-heading">SPOTIFY CONTROLS</div>
+      <section class="settings-list" id="spotifySettingsList">
+        <div class="setting-row">
+          <div class="setting-info">
+            <span class="setting-title">✨ Clean Spotify UI</span>
+            <span class="setting-desc">Hide Explore Premium, Install App &amp; bottom footer</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="popupSpCleanUi">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <span class="setting-title">🎯 Center Search &amp; Logo</span>
+            <span class="setting-desc">Balance logo &amp; widen search bar in top bar</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="popupSpReposition">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <span class="setting-title">🧘 Zen Focus Mode</span>
+            <span class="setting-desc">Hide right Now-Playing view for distraction-free focus</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="popupSpZenMode">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <span class="setting-title">🚀 Hide Promos &amp; Getting Started</span>
+            <span class="setting-desc">Remove onboarding &amp; promotional banners</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="popupSpHidePromos">
+            <span class="slider"></span>
+          </label>
+        </div>
+
+        <div class="setting-row">
+          <div class="setting-info">
+            <span class="setting-title">🎙️ Hide Podcasts &amp; Audiobooks</span>
+            <span class="setting-desc">Keep home filters focused on music only</span>
+          </div>
+          <label class="switch">
+            <input type="checkbox" id="popupSpHidePodcasts">
+            <span class="slider"></span>
+          </label>
+        </div>
+      </section>
+    </main>
+
+    <!-- Tab 3: Pomodoro View -->
+    <main class="tab-content" id="tabContentPomodoro">
+      <section class="pom-card" id="pomCard">
+        <div class="pom-header">
+          <span class="pom-icon">🍅</span>
+          <span class="pom-title">Pomodoro Focus</span>
+          <span class="pom-badge" id="pomBadge">Inactive</span>
+        </div>
+        <div class="pom-cycle-badge" id="pomCycleBadge">Ready to start</div>
+        <div class="pom-countdown" id="pomCountdownDisplay">25:00</div>
+        <div class="pom-phase-desc" id="pomPhaseDesc">
+          YouTube will be <strong>blocked</strong> during Study time and <strong>unlocked</strong> during Break time.
+        </div>
+
+        <div class="pom-controls-wrap">
+          <button class="action-btn start-btn pom-btn" id="popupStartPomodoroBtn">Start Pomodoro</button>
+          <button class="action-btn stop-btn pom-btn" id="popupStopPomodoroBtn" style="display: none;">Stop Pomodoro</button>
+        </div>
+      </section>
+
+      <div class="section-heading">POMODORO SETTINGS</div>
+      <section class="settings-list" id="pomSettingsList">
+        <div class="pom-config-row">
+          <div class="pom-config-item">
+            <label for="pomStudyInput">📚 Study Duration</label>
+            <div class="pom-input-wrap">
+              <input type="number" id="pomStudyInput" min="5" max="180" value="25">
+              <span>min</span>
+            </div>
+          </div>
+          <div class="pom-config-item">
+            <label for="pomBreakInput">☕ Break Duration</label>
+            <div class="pom-input-wrap">
+              <input type="number" id="pomBreakInput" min="1" max="60" value="5">
+              <span>min</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="pom-presets">
+          <span class="pom-preset-chip active" data-study="25" data-break="5">25 / 5m (Classic)</span>
+          <span class="pom-preset-chip" data-study="50" data-break="10">50 / 10m (Deep)</span>
+          <span class="pom-preset-chip" data-study="15" data-break="3">15 / 3m (Sprint)</span>
+        </div>
+      </section>
+
+      <div class="pom-tip">
+        💡 <em>Pro Tip:</em> During the study phase, YouTube shows motivational quotes and countdown timer. Break phase unlocks automatically!
+      </div>
+    </main>
+
+    <!-- Tab 3: Past Days Watch History (Clickable Dates) -->
+    <main class="tab-content" id="tabContentHistory">
+      <div class="history-header">
+        <div>
+          <h2>📅 Pichle Din Ka Watch History</h2>
+          <span class="history-sub">Kisi bhi date par click karein us din ka report dekhne ke liye</span>
+        </div>
+        <button class="open-history-win-btn" id="popupOpenFullHistoryBtn" title="Open Dashboard &amp; Settings in Next Tab">Tab ↗</button>
+      </div>
+
+      <div class="history-list" id="historyListContainer">
+        <div class="history-empty">Loading history...</div>
+      </div>
+
+      <footer class="tab-footer">
+        <button class="full-history-action-btn" id="popupOpenFullHistoryBtnBottom">🚀 Open History &amp; Settings in Next Tab ↗</button>
+      </footer>
+    </main>
+
+    <!-- Typing Challenge In-Popup Overlay -->
+    <div class="popup-typing-overlay" id="popupTypingOverlay">
+      <div class="popup-typing-card">
+        <div class="popup-typing-header">
+          <span class="popup-lock-icon">🔒</span>
+          <h3>Strict Mode Challenge</h3>
+          <p>Type the paragraph below <strong>accurately</strong> to unlock. No copy-paste!</p>
+        </div>
+        <div class="popup-typing-para" id="popupTypingTarget"></div>
+        <div class="popup-typing-bar">
+          <div class="popup-typing-fill" id="popupTypingFill"></div>
+        </div>
+        <textarea
+          id="popupTypingInput"
+          class="popup-typing-textarea"
+          placeholder="Start typing..."
+          autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"
+          rows="4"
+        ></textarea>
+        <div class="popup-typing-msg" id="popupTypingMsg"></div>
+        <div class="popup-typing-btns">
+          <button class="btn-cancel" id="popupTypingCancel">Cancel</button>
+          <button class="btn-unlock" id="popupTypingUnlock" disabled>✓ Unlock</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="popup.js"></script>
+</body>
+</html>

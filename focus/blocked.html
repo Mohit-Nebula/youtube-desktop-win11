@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>YouTube Focus — Strict Mode Active</title>
+  <link rel="icon" type="image/png" href="icons/icon48.png" />
+  <link rel="stylesheet" href="blocked.css" />
+</head>
+<body>
+  <div class="stars" id="stars"></div>
+
+  <div class="blocked-container">
+    <div class="blocked-header">
+      <div class="blocked-logo">🔒</div>
+      <h1 class="blocked-title">Strict Mode Active</h1>
+      <p class="blocked-sub">You're trying to access extension settings while a focus session is running.</p>
+    </div>
+
+    <div class="blocked-status-card" id="statusCard">
+      <div class="status-label" id="statusLabel">Loading session…</div>
+      <div class="status-countdown" id="statusCountdown">--:--</div>
+      <div class="status-hint" id="statusHint"></div>
+    </div>
+
+    <div class="blocked-challenge-card">
+      <div class="challenge-header">
+        <span class="challenge-icon">⌨️</span>
+        <div>
+          <h2>Typing Challenge to Unlock</h2>
+          <p>Type the paragraph below <strong>exactly</strong> — no copy-paste, no typos, no shortcuts.</p>
+        </div>
+      </div>
+
+      <div class="challenge-para" id="challengePara" tabindex="-1"></div>
+
+      <div class="challenge-progress-bar">
+        <div class="challenge-progress-fill" id="progressFill"></div>
+      </div>
+      <span class="challenge-progress-label" id="progressLabel">0%</span>
+
+      <textarea
+        id="typingArea"
+        class="challenge-textarea"
+        placeholder="Start typing here…"
+        autocomplete="off"
+        autocorrect="off"
+        autocapitalize="off"
+        spellcheck="false"
+        rows="5"
+      ></textarea>
+
+      <div class="challenge-status" id="challengeStatus"></div>
+
+      <div class="challenge-actions">
+        <button class="btn-close" id="btnClose">✕ Close This Tab</button>
+        <button class="btn-submit" id="btnSubmit" disabled>✓ Unlock Settings</button>
+      </div>
+    </div>
+
+    <p class="blocked-footer-quote" id="footerQuote"></p>
+  </div>
+
+  <script src="blocked.js"></script>
+</body>
+</html>
