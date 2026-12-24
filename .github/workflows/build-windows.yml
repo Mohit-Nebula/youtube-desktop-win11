@@ -28,7 +28,7 @@ jobs:
         run: npm run check && npm test
 
       - name: Build Windows 11 Installer and Portable EXE
-        run: npm run build:win11
+        run: npm run build:win11 -- --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: false
 
