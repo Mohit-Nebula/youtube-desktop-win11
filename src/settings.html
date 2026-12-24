@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline';" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Settings — YouTube Desktop</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0f0f11;
+      --surface: #18181c;
+      --surface-hover: #222227;
+      --border: #2c2c33;
+      --text: #f1f1f3;
+      --muted: #a1a1aa;
+      --accent: #ff2929;
+      --accent-hover: #e01f1f;
+      --ok: #22c55e;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+      padding: 20px 22px 24px;
+      user-select: none;
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .logo {
+      width: 34px;
+      height: 24px;
+      border-radius: 7px;
+      background: var(--accent);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .logo::after {
+      content: "";
+      border-style: solid;
+      border-width: 5px 0 5px 9px;
+      border-color: transparent transparent transparent #fff;
+      margin-left: 2px;
+    }
+
+    h1 { font-size: 18px; font-weight: 600; }
+    .subtitle { font-size: 12px; color: var(--muted); }
+
+    .section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      margin-bottom: 14px;
+      overflow: hidden;
+    }
+
+    .section-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      padding: 12px 16px 6px;
+      font-weight: 600;
+    }
+
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 12px 16px;
+      border-top: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .row:first-of-type { border-top: none; }
+    .row label { font-size: 14px; font-weight: 500; display: block; cursor: pointer; }
+    .row .desc { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 42px;
+      height: 24px;
+      flex-shrink: 0;
+    }
+
+    .switch input { opacity: 0; width: 0; height: 0; }
+
+    .slider {
+      position: absolute;
+      inset: 0;
+      background: #3a3a44;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background 0.16s ease;
+    }
+
+    .slider::before {
+      content: "";
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      left: 3px;
+      top: 3px;
+      border-radius: 50%;
+      background: #fff;
+      transition: transform 0.16s ease;
+    }
+
+    .switch input:checked + .slider { background: var(--accent); }
+    .switch input:checked + .slider::before { transform: translateX(18px); }
+
+    .shortcuts {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px 14px;
+      padding: 10px 16px 14px;
+      font-size: 12.5px;
+    }
+
+    .shortcuts span { color: var(--muted); }
+    kbd {
+      background: #27272e;
+      border: 1px solid #3c3c46;
+      border-radius: 5px;
+      padding: 2px 7px;
+      font-size: 11px;
+      font-family: "Cascadia Code", Consolas, monospace;
+      color: var(--text);
+    }
+
+    .actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    .btn-group { display: flex; gap: 8px; }
+
+    button {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--text);
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    button:hover { background: var(--surface-hover); border-color: #3f3f4a; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.primary:hover { background: var(--accent-hover); }
+
+    .status {
+      font-size: 12px;
+      color: var(--ok);
+      min-height: 18px;
+      margin-top: 8px;
+      text-align: right;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="logo"></div>
+    <div>
+      <h1>YouTube Desktop — Windows 11</h1>
+      <div class="subtitle" id="appVersion">Loading version…</div>
+    </div>
+  </header>
+
+  <div class="section">
+    <div class="section-title">Window &amp; Tray</div>
+
+    <div class="row">
+      <div>
+        <label for="closeToTray">Close to system tray</label>
+        <div class="desc">Keep playing in the background when clicking the close (X) button.</div>
+      </div>
+      <label class="switch"><input id="closeToTray" type="checkbox" /><span class="slider"></span></label>
+    </div>
+
+    <div class="row">
+      <div>
+        <label for="alwaysOnTop">Always on top</label>
+        <div class="desc">Pin the YouTube window above other Windows 11 apps.</div>
+      </div>
+      <label class="switch"><input id="alwaysOnTop" type="checkbox" /><span class="slider"></span></label>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">Startup &amp; Playback</div>
+
+    <div class="row">
+      <div>
+        <label for="restoreLastUrl">Restore last YouTube page</label>
+        <div class="desc">Reopen the last visited video or channel on launch.</div>
+      </div>
+      <label class="switch"><input id="restoreLastUrl" type="checkbox" /><span class="slider"></span></label>
+    </div>
+
+    <div class="row">
+      <div>
+        <label for="mediaKeysEnabled">Global media keys</label>
+        <div class="desc">Use keyboard Play/Pause, Next, and Previous keys anytime.</div>
+      </div>
+      <label class="switch"><input id="mediaKeysEnabled" type="checkbox" /><span class="slider"></span></label>
+    </div>
+
+    <div class="row">
+      <div>
+        <label for="openAtLogin">Launch on Windows startup</label>
+        <div class="desc">Automatically start YouTube Desktop when you sign in.</div>
+      </div>
+      <label class="switch"><input id="openAtLogin" type="checkbox" /><span class="slider"></span></label>
+    </div>
+
+    <div class="row">
+      <div>
+        <label for="startMinimized">Start minimized to tray</label>
+        <div class="desc">Open quietly in the notification area at launch.</div>
+      </div>
+      <label class="switch"><input id="startMinimized" type="checkbox" /><span class="slider"></span></label>
+    </div>
+
+    <div class="row">
+      <div>
+        <label for="hardwareAcceleration">Hardware acceleration</label>
+        <div class="desc">Uses GPU for smoother 4K playback (restart required).</div>
+      </div>
+      <label class="switch"><input id="hardwareAcceleration" type="checkbox" /><span class="slider"></span></label>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="section-title">Keyboard Shortcuts</div>
+    <div class="shortcuts">
+      <span>Toggle Mini Player (Always on Top)</span><kbd>Ctrl+Shift+M</kbd>
+      <span>Toggle Always on Top</span><kbd>Ctrl+Shift+T</kbd>
+      <span>Go to YouTube Home</span><kbd>Ctrl+H</kbd>
+      <span>Back / Forward</span><kbd>Alt+← / Alt+→</kbd>
+      <span>Open Settings</span><kbd>Ctrl+,</kbd>
+      <span>Reveal Menu Bar</span><kbd>Alt</kbd>
+    </div>
+  </div>
+
+  <div class="actions">
+    <div class="btn-group">
+      <button id="clearCacheBtn" type="button">Clear Cache</button>
+      <button id="resetBtn" type="button">Reset Defaults</button>
+    </div>
+    <div class="btn-group">
+      <button id="doneBtn" type="button" class="primary">Done</button>
+    </div>
+  </div>
+  <div class="status" id="status"></div>
+
+  <script>
+    const FIELDS = [
+      'closeToTray',
+      'alwaysOnTop',
+      'restoreLastUrl',
+      'mediaKeysEnabled',
+      'openAtLogin',
+      'startMinimized',
+      'hardwareAcceleration',
+    ];
+
+    const statusEl = document.getElementById('status');
+    let statusTimer;
+
+    function showStatus(msg) {
+      statusEl.textContent = msg;
+      clearTimeout(statusTimer);
+      statusTimer = setTimeout(() => { statusEl.textContent = ''; }, 2400);
+    }
+
+    function applyToUI(config) {
+      for (const id of FIELDS) {
+        const el = document.getElementById(id);
+        if (el) el.checked = Boolean(config[id]);
+      }
+    }
+
+    async function init() {
+      const [config, info] = await Promise.all([
+        window.ytSettings.get(),
+        window.ytSettings.getAppInfo(),
+      ]);
+      applyToUI(config);
+      document.getElementById('appVersion').textContent =
+        `Version ${info.version} • ${info.osLabel} • Electron ${info.electron}`;
+
+      for (const id of FIELDS) {
+        const el = document.getElementById(id);
+        el.addEventListener('change', async () => {
+          const updated = await window.ytSettings.save({ [id]: el.checked });
+          applyToUI(updated);
+          if (id === 'hardwareAcceleration') {
+            showStatus('Saved — restart app to apply GPU change.');
+          } else {
+            showStatus('Settings saved.');
+          }
+        });
+      }
+
+      document.getElementById('clearCacheBtn').addEventListener('click', async () => {
+        await window.ytSettings.clearCache();
+        showStatus('Cache cleared (sign-in preserved).');
+      });
+
+      document.getElementById('resetBtn').addEventListener('click', async () => {
+        const defaults = await window.ytSettings.reset();
+        applyToUI(defaults);
+        showStatus('Defaults restored.');
+      });
+
+      document.getElementById('doneBtn').addEventListener('click', () => {
+        window.ytSettings.close();
+      });
+    }
+
+    init();
+  </script>
+</body>
+</html>
