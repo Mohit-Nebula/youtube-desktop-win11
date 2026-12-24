@@ -40,6 +40,7 @@ test('FocusEngine initializes defaults and persists settings across reloads', ()
     });
     assert.equal(events.length, 1);
 
+    engine.flushSync();
     const reloaded = new FocusEngine(file);
     const saved = reloaded.storageGet('yt_focus_settings').yt_focus_settings;
     assert.equal(saved.strictMode, true);
@@ -151,4 +152,67 @@ test('FocusEngine tracks active open time and session logs', () => {
     assert.equal(history[today].sessions.length, 1);
     assert.equal(history[today].sessions[0].active, false);
   });
+});
+
+test('FocusEngine deduplicates idle state emissions and flushes cleanly via flushSync', () => {
+  withTempStorage((file) => {
+    let emissions = 0;
+    const engine = new FocusEngine(file, {
+      onStateChanged: () => { emissions += 1; },
+    });
+
+    // First idle tick emits initial snapshot once; subsequent idle ticks must NOT emit
+    engine.tick();
+    const countAfterFirst = emissions;
+    engine.tick();
+    engine.tick();
+    engine.tick();
+    assert.equal(emissions, countAfterFirst);
+
+    // Setting change updates state and emits again
+    const s = engine.storageGet('yt_focus_settings').yt_focus_settings;
+    engine.storageSet({ yt_focus_settings: { ...s, strictMode: true } });
+    assert.equal(emissions, countAfterFirst + 1);
+
+    engine.flushSync();
+    const reloaded = new FocusEngine(file);
+    assert.equal(reloaded.storageGet('yt_focus_settings').yt_focus_settings.strictMode, true);
+  });
+});
+
+test('FocusEngine cleans stale active sessions and empty placeholder channels on load', () => {
+  withTempStorage((file) => {
+    const today = getTodayDateString();
+    fs.writeFileSync(
+      file,
+      JSON.stringify({
+        yt_focus_history: {
+          [today]: {
+            sessions: [{ id: 's1', openedAt: '10:00:00 AM', closedAt: null, durationSeconds: 12, active: true }],
+            channels: { 'YouTube Video': { watchSeconds: 0, videosCount: 0, videoIds: [], videos: {} } },
+          },
+        },
+      }),
+      'utf8'
+    );
+
+    const engine = new FocusEngine(file);
+    const history = engine.storageGet('yt_focus_history').yt_focus_history;
+    assert.equal(history[today].sessions[0].active, false);
+    assert.equal(history[today].channels['YouTube Video'], undefined);
+    engine.flushSync();
+  });
+});
+
+test('Optimized Focus preload and CSS bundles strip Spotify bloat cleanly', () => {
+  const preloadPath = path.join(__dirname, '..', 'src', 'focus-yt-preload.js');
+  const cssPath = path.join(__dirname, '..', 'src', 'focus-yt.css');
+  assert.equal(fs.existsSync(preloadPath), true);
+  assert.equal(fs.existsSync(cssPath), true);
+
+  const preloadSize = fs.statSync(preloadPath).size;
+  const cssText = fs.readFileSync(cssPath, 'utf8');
+  assert.ok(preloadSize < 135000, `Expected slim preload <135KB, got ${preloadSize}`);
+  assert.ok(cssText.length < 38000, `Expected slim CSS <38KB, got ${cssText.length}`);
+  assert.equal(/spotify/i.test(cssText), false);
 });

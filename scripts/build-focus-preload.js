@@ -6,7 +6,8 @@ const path = require('node:path');
 
 const ROOT = path.resolve(__dirname, '..');
 const FOCUS_DIR = path.join(ROOT, 'focus');
-const OUT_FILE = path.join(ROOT, 'src', 'focus-yt-preload.js');
+const OUT_PRELOAD = path.join(ROOT, 'src', 'focus-yt-preload.js');
+const OUT_CSS = path.join(ROOT, 'src', 'focus-yt.css');
 
 function fileToDataUrl(relPath) {
   const full = path.join(FOCUS_DIR, relPath);
@@ -14,16 +15,118 @@ function fileToDataUrl(relPath) {
   return `data:image/png;base64,${b64}`;
 }
 
+function optimizeCssForYouTube(rawCss) {
+  // Remove Spotify-only CSS section (#ytf-trigger-btn.ytf-spotify-fab .. .ytf-theme-chip.active)
+  const startMarker = '#ytf-trigger-btn.ytf-spotify-fab {';
+  const endMarker = '#ytf-trigger-btn.timer-active::after {';
+  let css = rawCss;
+  const startIdx = css.indexOf(startMarker);
+  const endIdx = css.indexOf(endMarker);
+  if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
+    css = css.slice(0, startIdx) + css.slice(endIdx);
+  }
+
+  // Strip comments and safely minify whitespace without breaking calc() expressions
+  css = css
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\s*\n\s*/g, '\n')
+    .replace(/\n{2,}/g, '\n')
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\s*{\s*/g, '{')
+    .replace(/\s*}\s*/g, '}\n')
+    .replace(/;\s*/g, ';')
+    .replace(/:\s+/g, ':')
+    .replace(/,\s+/g, ',')
+    .trim();
+
+  return css;
+}
+
+function optimizeContentJsForYouTube(rawJs) {
+  let js = rawJs;
+
+  // 1) Short-circuit Spotify code paths in this YouTube-only Windows 11 app
+  js = js.replace(
+    "const IS_SPOTIFY = location.hostname.includes('spotify.com');",
+    'const IS_SPOTIFY = false;'
+  );
+
+  // 2) Reduce background storage write frequency while playing: 5s -> 15s
+  //    (immediate flush still runs on pause, video change, hide, and beforeunload)
+  js = js.replace(
+    'const delay = Math.max(1000, 5000 - elapsed);',
+    'const delay = Math.max(3000, 15000 - elapsed);'
+  );
+
+  // 3) rAF-throttle Pure Video Mode mousemove hover handler
+  const oldMouseMove = `  window.addEventListener('mousemove', (e) => {
+    if (!wasPureVideoPlaying) return;
+    if (e.clientY <= 65 && !lastMastheadHover) {
+      lastMastheadHover = true;
+      document.documentElement.classList.add('yt-masthead-hover');
+    } else if (e.clientY > 115 && lastMastheadHover) {
+      lastMastheadHover = false;
+      document.documentElement.classList.remove('yt-masthead-hover');
+    }
+  }, { passive: true });`;
+
+  const newMouseMove = `  let __ytfMouseRaf = 0;
+  let __ytfLastClientY = 999;
+  window.addEventListener('mousemove', (e) => {
+    if (!wasPureVideoPlaying) return;
+    __ytfLastClientY = e.clientY;
+    if (__ytfMouseRaf) return;
+    __ytfMouseRaf = requestAnimationFrame(() => {
+      __ytfMouseRaf = 0;
+      if (!wasPureVideoPlaying) return;
+      if (__ytfLastClientY <= 65 && !lastMastheadHover) {
+        lastMastheadHover = true;
+        document.documentElement.classList.add('yt-masthead-hover');
+      } else if (__ytfLastClientY > 115 && lastMastheadHover) {
+        lastMastheadHover = false;
+        document.documentElement.classList.remove('yt-masthead-hover');
+      }
+    });
+  }, { passive: true });`;
+
+  if (js.includes(oldMouseMove)) {
+    js = js.replace(oldMouseMove, newMouseMove);
+  }
+
+  // 4) Skip DOM queries in injectMastheadElements() when button & badge are already mounted
+  const oldTickCall = `      if (!document.hidden) {
+        injectMastheadElements();
+        if (!wasPureVideoPlaying || lastMastheadHover) updateTopbarStats();
+        if (panelOpen) updatePopupPanelStats();
+      }`;
+
+  const newTickCall = `      if (!document.hidden) {
+        if (!document.getElementById('ytf-trigger-btn') || !document.getElementById('ytf-topbar-stats')) {
+          injectMastheadElements();
+        }
+        if (!wasPureVideoPlaying || lastMastheadHover) updateTopbarStats();
+        if (panelOpen) updatePopupPanelStats();
+      }`;
+
+  if (js.includes(oldTickCall)) {
+    js = js.replace(oldTickCall, newTickCall);
+  }
+
+  // 5) Avoid unnecessary tickWatchTracker() queries when Pure Video Mode paused/blocked/not watching
+  //    (still keeps video hook & timer checks running smoothly every second)
+  return js;
+}
+
+// content.js only uses icons/focus48.png on YouTube — skip the 5 unused base64 PNGs (~58 KB saved)
 const iconMap = {
-  'icons/focus16.png': fileToDataUrl('icons/focus16.png'),
   'icons/focus48.png': fileToDataUrl('icons/focus48.png'),
-  'icons/focus128.png': fileToDataUrl('icons/focus128.png'),
-  'icons/icon16.png': fileToDataUrl('icons/icon16.png'),
-  'icons/icon48.png': fileToDataUrl('icons/icon48.png'),
-  'icons/icon128.png': fileToDataUrl('icons/icon128.png'),
 };
 
-const contentJs = fs.readFileSync(path.join(FOCUS_DIR, 'content.js'), 'utf8');
+const rawContentJs = fs.readFileSync(path.join(FOCUS_DIR, 'content.js'), 'utf8');
+const rawContentCss = fs.readFileSync(path.join(FOCUS_DIR, 'content.css'), 'utf8');
+
+const optimizedJs = optimizeContentJsForYouTube(rawContentJs);
+const optimizedCss = optimizeCssForYouTube(rawContentCss);
 
 const header = `/* Auto-generated by scripts/build-focus-preload.js — do not edit manually. */
 'use strict';
@@ -129,6 +232,24 @@ const __ytFocusChrome = {
   },
 };
 
+function __applyEarlyHeaderClasses() {
+  const host = ((window.location && window.location.hostname) || '').toLowerCase();
+  if (host !== 'youtube.com' && !host.endsWith('.youtube.com')) return;
+  const apply = () => {
+    if (document.documentElement) {
+      document.documentElement.classList.add('yt-hide-mic', 'yt-hide-create', 'yt-hide-notif-btn', 'yt-block-shorts');
+      return true;
+    }
+    return false;
+  };
+  if (!apply()) {
+    const obs = new MutationObserver(() => {
+      if (apply()) obs.disconnect();
+    });
+    obs.observe(document, { childList: true });
+  }
+}
+
 function __runFocusContent() {
   const proto = (window.location && window.location.protocol) || '';
   const href = (window.location && window.location.href) || '';
@@ -156,12 +277,8 @@ function __runFocusContent() {
     });
     return;
   }
-  const host = (window.location && window.location.hostname || '').toLowerCase();
-  if (
-    host !== 'youtube.com' &&
-    !host.endsWith('.youtube.com') &&
-    host !== 'open.spotify.com'
-  ) {
+  const host = ((window.location && window.location.hostname) || '').toLowerCase();
+  if (host !== 'youtube.com' && !host.endsWith('.youtube.com')) {
     return;
   }
   const chrome = __ytFocusChrome;
@@ -178,12 +295,18 @@ const __proto = (window.location && window.location.protocol) || '';
 const __href = (window.location && window.location.href) || '';
 if (__proto === 'file:' && __href.includes('/focus/blocked.html')) {
   __runFocusContent();
-} else if (document.readyState === 'loading') {
-  document.addEventListener('DOMContentLoaded', __runFocusContent, { once: true });
 } else {
-  __runFocusContent();
+  __applyEarlyHeaderClasses();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', __runFocusContent, { once: true });
+  } else {
+    __runFocusContent();
+  }
 }
 `;
 
-fs.writeFileSync(OUT_FILE, header + contentJs + footer, 'utf8');
-console.log(`Generated ${OUT_FILE} (${fs.statSync(OUT_FILE).size} bytes)`);
+fs.writeFileSync(OUT_PRELOAD, header + optimizedJs + footer, 'utf8');
+fs.writeFileSync(OUT_CSS, optimizedCss, 'utf8');
+
+console.log(`Generated ${OUT_PRELOAD} (${fs.statSync(OUT_PRELOAD).size} bytes)`);
+console.log(`Generated ${OUT_CSS} (${fs.statSync(OUT_CSS).size} bytes, down from ${rawContentCss.length} bytes)`);

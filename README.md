@@ -1,10 +1,17 @@
-# YouTube Desktop for Windows 11 (v1.1.0)
+# YouTube Desktop for Windows 11 (v1.2.0)
 
-**Only for Windows 11 (64-bit, Build 22000 or newer)** — Windows 11 ke native design + full **YouTube Focus & Usage Tracker v3.6.0** integration ke sath!
+**Only for Windows 11 (64-bit, Build 22000 or newer)** — Fast, smooth native Windows 11 **Electron** app with optimized **YouTube Focus & Usage Tracker v3.6.0** built in!
 
 > **Compatibility:** Yeh app **sirf Windows 11** par install aur run hoga (`Build 22000+`). Windows 10 ya purane versions par installer ([installer.nsh](build/installer.nsh)) aur runtime check ([windows-check.js](src/windows-check.js)) dono clear error message dikhakar exit kar dete hain.
 
-## New in v1.1.0 — Built-in YouTube Focus & Usage Tracker
+## What's New in v1.2.0 — Speed, Smooth Video & Focus Optimization
+
+- **Faster Startup & Zero Flash:** YouTube DNS/TLS `preconnect` (`youtube.com`, `i.ytimg.com`, `gstatic.com`), flicker-free window reveal on titlebar paint (120ms cap), aur deferred tray/shortcut setup
+- **Smoother Hardware Video Playback:** Chromium GPU rasterization & hardware media decoding flags (`PlatformHEVCDecoderSupport`, `CanvasOopRasterization`, `enable-gpu-rasterization`)
+- **Optimized Focus Extension Bundle:** Preload **168 KB → 115 KB (−31%)**, YouTube CSS **53 KB → 31 KB (−41%)**, Spotify dead code/CSS stripped, unused base64 icons removed, single CSS injection per navigation (duplicate race fixed)
+- **Zero Video Micro-Stutters:** Async debounced disk persistence (`fs.promises`), targeted IPC (giant `yt_focus_history` never spams `youtubeView` while playing), idle-deduplicated titlebar updates, rAF-throttled Pure Video hover, aur 15s watch-tracker flush (instant flush on pause/video change/hide/quit)
+
+## Built-in YouTube Focus & Usage Tracker
 
 Aapke Chrome extension ke **saare features** ab app ke andar natively built-in hain (kisi extension install ki zaroorat nahi):
 

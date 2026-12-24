@@ -61,7 +61,7 @@ const FOCUS_YT_PRELOAD = path.join(__dirname, 'focus-yt-preload.js');
 const FOCUS_POPUP_PAGE = path.join(FOCUS_DIR, 'popup.html');
 const FOCUS_HISTORY_PAGE = path.join(FOCUS_DIR, 'history.html');
 const FOCUS_BLOCKED_PAGE = path.join(FOCUS_DIR, 'blocked.html');
-const FOCUS_CONTENT_CSS_PATH = path.join(FOCUS_DIR, 'content.css');
+const FOCUS_CONTENT_CSS_PATH = path.join(__dirname, 'focus-yt.css');
 
 const TITLEBAR_HEIGHT = 36;
 const MINI_PLAYER_WIDTH = 480;
@@ -95,7 +95,10 @@ let isHtmlFullscreen = false;
 let savedNormalState = null;
 let saveBoundsTimer = null;
 let injectedCssKey = null;
+let cssInjectGeneration = 0;
+let cssInFlight = false;
 let lastInjectedUrl = '';
+let lastTitlebarKey = '';
 
 if (process.platform === 'win32') {
   app.setAppUserModelId('com.ytdesktop.win11');
@@ -120,10 +123,16 @@ function getFocusEngine() {
   return focusEngine;
 }
 
-// Disable GPU acceleration before app ready when user opts out.
+// Tune GPU rasterization & HW video decoding before app ready.
 try {
   if (!getConfigStore().get('hardwareAcceleration')) {
     app.disableHardwareAcceleration();
+  } else {
+    app.commandLine.appendSwitch('enable-gpu-rasterization');
+    app.commandLine.appendSwitch(
+      'enable-features',
+      'HardwareMediaKeyHandling,PlatformHEVCDecoderSupport,CanvasOopRasterization'
+    );
   }
 } catch {
   // Proceed with Electron defaults if userData isn't writable yet.
@@ -167,11 +176,35 @@ function getAllFocusWebContents() {
 }
 
 function broadcastFocusStorageChanges(changes) {
-  for (const wc of getAllFocusWebContents()) {
+  if (!changes || typeof changes !== 'object') return;
+  const ytWC = getYoutubeWebContents();
+  const uiTargets = [];
+  if (focusPopupWindow && !focusPopupWindow.isDestroyed()) {
+    uiTargets.push(focusPopupWindow.webContents);
+  }
+  if (focusHistoryWindow && !focusHistoryWindow.isDestroyed()) {
+    uiTargets.push(focusHistoryWindow.webContents);
+  }
+
+  for (const wc of uiTargets) {
     try {
       wc.send('focus:storage-changed', changes);
     } catch {
       // Ignore destroyed webContents
+    }
+  }
+
+  if (ytWC) {
+    // Skip broadcasting large history trees back into YouTube while videos play.
+    const ytKeys = Object.keys(changes).filter((k) => k !== 'yt_focus_history');
+    if (ytKeys.length > 0) {
+      const filtered = {};
+      for (const k of ytKeys) filtered[k] = changes[k];
+      try {
+        ytWC.send('focus:storage-changed', filtered);
+      } catch {
+        // Ignore destroyed webContents
+      }
     }
   }
 }
@@ -255,21 +288,28 @@ function layoutViews() {
   }
 }
 
-function pushTitlebarState() {
+function pushTitlebarState(force = false) {
   if (!titlebarView || titlebarView.webContents.isDestroyed()) return;
   const wc = getYoutubeWebContents();
   const title = wc ? wc.getTitle() || 'YouTube' : 'YouTube';
   const navHistory = wc ? wc.navigationHistory : null;
-  const state = {
-    title,
-    canGoBack: navHistory ? navHistory.canGoBack() : Boolean(wc?.canGoBack()),
-    canGoForward: navHistory ? navHistory.canGoForward() : Boolean(wc?.canGoForward()),
-    isMiniPlayer,
-    alwaysOnTop: isMiniPlayer ? true : Boolean(getConfigStore().get('alwaysOnTop')),
-    focus: getFocusEngine().getSummary(),
-  };
+  const canGoBack = navHistory ? navHistory.canGoBack() : Boolean(wc?.canGoBack());
+  const canGoForward = navHistory ? navHistory.canGoForward() : Boolean(wc?.canGoForward());
+  const alwaysOnTop = isMiniPlayer ? true : Boolean(getConfigStore().get('alwaysOnTop'));
+  const focus = getFocusEngine().getSummary();
+  const key = `${title}|${canGoBack}|${canGoForward}|${isMiniPlayer}|${alwaysOnTop}|${focus.strictMode}|${focus.timerRunning}|${focus.timerBlocked}|${focus.timerRemainingSeconds}|${focus.pomodoroActive}|${focus.pomodoroPhase}|${focus.pomodoroRemainingSeconds}`;
+  if (!force && key === lastTitlebarKey) return;
+  lastTitlebarKey = key;
+
   try {
-    titlebarView.webContents.send('titlebar:state', state);
+    titlebarView.webContents.send('titlebar:state', {
+      title,
+      canGoBack,
+      canGoForward,
+      isMiniPlayer,
+      alwaysOnTop,
+      focus,
+    });
   } catch {
     // Ignore transient teardown
   }
@@ -837,18 +877,32 @@ async function injectFocusCssIfYouTube(ytWC) {
   if (!focusContentCss || ytWC.isDestroyed()) return;
   const currentUrl = ytWC.getURL() || '';
   if (!isAllowedYouTubeUrl(currentUrl)) {
+    cssInjectGeneration += 1;
     injectedCssKey = null;
+    cssInFlight = false;
     lastInjectedUrl = currentUrl;
     return;
   }
-  if (injectedCssKey && lastInjectedUrl.startsWith('https://www.youtube.com')) {
+  if (cssInFlight) return;
+  if (injectedCssKey && lastInjectedUrl === currentUrl) return;
+  if (injectedCssKey && currentUrl.startsWith('https://www.youtube.com') && lastInjectedUrl.startsWith('https://www.youtube.com')) {
     return;
   }
+
+  const gen = ++cssInjectGeneration;
+  cssInFlight = true;
   try {
-    injectedCssKey = await ytWC.insertCSS(focusContentCss, { cssOrigin: 'user' });
-    lastInjectedUrl = currentUrl;
+    const key = await ytWC.insertCSS(focusContentCss, { cssOrigin: 'user' });
+    if (gen === cssInjectGeneration) {
+      injectedCssKey = key;
+      lastInjectedUrl = currentUrl;
+    }
   } catch {
     // Ignore transient navigation errors
+  } finally {
+    if (gen === cssInjectGeneration) {
+      cssInFlight = false;
+    }
   }
 }
 
@@ -965,6 +1019,8 @@ function createMainWindow() {
   });
 
   ytWC.on('did-navigate', (_event, url) => {
+    cssInjectGeneration += 1;
+    cssInFlight = false;
     injectedCssKey = null;
     lastInjectedUrl = '';
     injectFocusCssIfYouTube(ytWC);
@@ -1114,11 +1170,19 @@ function createMainWindow() {
     mainWindow.maximize();
   }
   if (!startMinimized) {
-    mainWindow.show();
-    getFocusEngine().setYouTubeActive(true);
+    let shown = false;
+    const reveal = () => {
+      if (shown || !mainWindow || mainWindow.isDestroyed()) return;
+      shown = true;
+      mainWindow.show();
+      getFocusEngine().setYouTubeActive(true);
+      pushTitlebarState(true);
+    };
+    titlebarView.webContents.once('did-finish-load', reveal);
+    setTimeout(reveal, 120);
   }
   refreshMenus();
-  pushTitlebarState();
+  pushTitlebarState(true);
 }
 
 function registerIpcHandlers() {
@@ -1460,13 +1524,29 @@ app.whenReady().then(() => {
 
   nativeTheme.themeSource = 'dark';
   setupSessionPermissions();
+
+  // Warm DNS + TLS sockets immediately so YouTube starts painting faster.
+  const ytSession = getYoutubeSession();
+  try {
+    ytSession.preconnect({ url: 'https://www.youtube.com', numSockets: 4 });
+    ytSession.preconnect({ url: 'https://i.ytimg.com', numSockets: 4 });
+    ytSession.preconnect({ url: 'https://www.gstatic.com', numSockets: 2 });
+    ytSession.preconnect({ url: 'https://fonts.gstatic.com', numSockets: 2 });
+  } catch {
+    // Ignore preconnect failures on restricted networks
+  }
+
   registerIpcHandlers();
   getFocusEngine().start();
-  createTray();
   createMainWindow();
-  refreshMenus();
-  registerGlobalMediaKeys();
-  applyLoginItemSettings(getConfigStore().get('openAtLogin'));
+
+  // Defer non-critical desktop integration until after initial navigation kicks off.
+  setImmediate(() => {
+    createTray();
+    refreshMenus();
+    registerGlobalMediaKeys();
+    applyLoginItemSettings(getConfigStore().get('openAtLogin'));
+  });
 });
 
 app.on('before-quit', () => {

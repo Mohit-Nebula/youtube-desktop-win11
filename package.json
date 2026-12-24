@@ -1,8 +1,8 @@
 {
   "name": "youtube-desktop-win11",
   "productName": "YouTube Desktop",
-  "version": "1.1.0",
-  "description": "YouTube Desktop app built exclusively for Windows 11 (Build 22000+) with integrated YouTube Focus & Usage Tracker (Pure Video Mode, Watch History, Channel Play Time, Pomodoro, Strict Mode, Shorts Blocker), Mica Fluent titlebar, Snap Layouts, Mini Player, System Tray, and Media Keys.",
+  "version": "1.2.0",
+  "description": "Fast, smooth YouTube Desktop app built exclusively for Windows 11 (Build 22000+) with optimized YouTube Focus & Usage Tracker (Pure Video Mode, Watch History, Channel Play Time, Pomodoro, Strict Mode, Shorts Blocker), HW-accelerated playback, Mica Fluent titlebar, Snap Layouts, Mini Player, System Tray, and Media Keys.",
   "main": "src/main.js",
   "author": "YouTube Desktop",
   "license": "MIT",
@@ -35,6 +35,8 @@
       "src/**/*",
       "assets/**/*",
       "focus/**/*",
+      "!focus/content.js",
+      "!focus/content.css",
       "package.json"
     ],
     "win": {

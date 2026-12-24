@@ -243,6 +243,15 @@
       });
     }
 
+    const elTitle = document.getElementById('pageTitle');
+    const elBack = document.getElementById('backBtn');
+    const elForward = document.getElementById('forwardBtn');
+    const elMini = document.getElementById('miniBtn');
+    const elPin = document.getElementById('pinBtn');
+    const elFocus = document.getElementById('focusBtn');
+    const elFocusLabel = document.getElementById('focusLabel');
+    let lastFocusClass = '';
+
     function fmtClock(sec) {
       const s = Math.max(0, Math.floor(sec || 0));
       const m = Math.floor(s / 60);
@@ -252,28 +261,37 @@
 
     function applyState(state) {
       if (!state) return;
-      document.getElementById('pageTitle').textContent = state.title || 'YouTube';
-      document.getElementById('backBtn').disabled = !state.canGoBack;
-      document.getElementById('forwardBtn').disabled = !state.canGoForward;
-      document.getElementById('miniBtn').classList.toggle('active', Boolean(state.isMiniPlayer));
-      document.getElementById('pinBtn').classList.toggle('active', Boolean(state.alwaysOnTop || state.isMiniPlayer));
+      const nextTitle = state.title || 'YouTube';
+      if (elTitle.textContent !== nextTitle) elTitle.textContent = nextTitle;
+      const disBack = !state.canGoBack;
+      if (elBack.disabled !== disBack) elBack.disabled = disBack;
+      const disFwd = !state.canGoForward;
+      if (elForward.disabled !== disFwd) elForward.disabled = disFwd;
+      elMini.classList.toggle('active', Boolean(state.isMiniPlayer));
+      elPin.classList.toggle('active', Boolean(state.alwaysOnTop || state.isMiniPlayer));
 
-      const focusBtn = document.getElementById('focusBtn');
-      const focusLabel = document.getElementById('focusLabel');
       const f = state.focus;
-      focusBtn.classList.remove('timer-active', 'pomo-study');
+      let nextLabel = 'Focus';
+      let nextClass = '';
       if (f && f.timerBlocked) {
-        focusLabel.textContent = 'Blocked';
-        focusBtn.classList.add('timer-active');
+        nextLabel = 'Blocked';
+        nextClass = 'timer-active';
       } else if (f && f.timerRunning) {
-        focusLabel.textContent = fmtClock(f.timerRemainingSeconds);
-        focusBtn.classList.add('timer-active');
+        nextLabel = fmtClock(f.timerRemainingSeconds);
+        nextClass = 'timer-active';
       } else if (f && f.pomodoroActive) {
         const tag = f.pomodoroPhase === 'break' ? 'Break' : 'Study';
-        focusLabel.textContent = `${tag} ${fmtClock(f.pomodoroRemainingSeconds)}`;
-        if (f.pomodoroPhase !== 'break') focusBtn.classList.add('pomo-study');
-      } else {
-        focusLabel.textContent = f && f.strictMode ? 'Strict' : 'Focus';
+        nextLabel = `${tag} ${fmtClock(f.pomodoroRemainingSeconds)}`;
+        if (f.pomodoroPhase !== 'break') nextClass = 'pomo-study';
+      } else if (f && f.strictMode) {
+        nextLabel = 'Strict';
+      }
+
+      if (elFocusLabel.textContent !== nextLabel) elFocusLabel.textContent = nextLabel;
+      if (nextClass !== lastFocusClass) {
+        elFocus.classList.remove('timer-active', 'pomo-study');
+        if (nextClass) elFocus.classList.add(nextClass);
+        lastFocusClass = nextClass;
       }
     }
 

@@ -205,10 +205,15 @@ class FocusEngine {
     this.activeDay = getTodayDateString();
     this.ytActive = false;
     this.tickTimer = null;
+    this.persistTimer = null;
+    this.writeInFlight = false;
+    this.writeQueued = false;
     this.lastPersistAt = 0;
     this.dirty = false;
+    this._lastEmittedSummaryKey = '';
     this._load();
     this._ensureDefaults();
+    this._cleanupStaleHistory();
     this._syncByTimestamp();
   }
 
@@ -226,18 +231,98 @@ class FocusEngine {
     }
   }
 
-  _persist(force = true) {
-    if (!force && !this.dirty) return;
+  _cleanupStaleHistory() {
+    const history = this.data.yt_focus_history;
+    if (!history || typeof history !== 'object') return;
+    let mutated = false;
+
+    for (const day of Object.values(history)) {
+      if (!day || typeof day !== 'object') continue;
+      if (Array.isArray(day.sessions)) {
+        for (const sess of day.sessions) {
+          if (sess && sess.active) {
+            sess.active = false;
+            if (!sess.closedAt) sess.closedAt = sess.lastSeenAt || sess.openedAt || '';
+            mutated = true;
+          }
+        }
+      }
+      if (day.channels && day.channels['YouTube Video'] && (day.channels['YouTube Video'].watchSeconds || 0) <= 0) {
+        delete day.channels['YouTube Video'];
+        mutated = true;
+      }
+    }
+
+    if (mutated) {
+      this.dirty = true;
+      this._schedulePersist(1000);
+    }
+  }
+
+  _schedulePersist(delayMs = 2000) {
+    this.dirty = true;
+    if (this.persistTimer) return;
+    this.persistTimer = setTimeout(() => {
+      this.persistTimer = null;
+      this._flushAsync();
+    }, delayMs);
+    if (typeof this.persistTimer.unref === 'function') {
+      this.persistTimer.unref();
+    }
+  }
+
+  async _flushAsync() {
+    if (!this.dirty && !this.writeQueued) return;
+    if (this.writeInFlight) {
+      this.writeQueued = true;
+      return;
+    }
+
+    this.writeInFlight = true;
+    this.dirty = false;
+    this.writeQueued = false;
+
+    let payload;
+    try {
+      payload = JSON.stringify(this.data);
+    } catch {
+      this.writeInFlight = false;
+      return;
+    }
+
+    try {
+      const dir = path.dirname(this.storagePath);
+      await fs.promises.mkdir(dir, { recursive: true });
+      const tmp = `${this.storagePath}.tmp`;
+      await fs.promises.writeFile(tmp, payload, 'utf8');
+      await fs.promises.rename(tmp, this.storagePath);
+      this.lastPersistAt = Date.now();
+    } catch {
+      this.dirty = true;
+    } finally {
+      this.writeInFlight = false;
+      if (this.writeQueued || this.dirty) {
+        this._schedulePersist(1000);
+      }
+    }
+  }
+
+  flushSync() {
+    if (this.persistTimer) {
+      clearTimeout(this.persistTimer);
+      this.persistTimer = null;
+    }
+    if (!this.dirty) return;
     try {
       const dir = path.dirname(this.storagePath);
       fs.mkdirSync(dir, { recursive: true });
       const tmp = `${this.storagePath}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify(this.data, null, 2), 'utf8');
+      fs.writeFileSync(tmp, JSON.stringify(this.data), 'utf8');
       fs.renameSync(tmp, this.storagePath);
       this.dirty = false;
       this.lastPersistAt = Date.now();
     } catch {
-      // Avoid crashing playback if disk is transiently busy
+      // Avoid crashing shutdown if disk is transiently locked
     }
   }
 
@@ -275,7 +360,7 @@ class FocusEngine {
 
     if (changed) {
       this.dirty = true;
-      this._persist(true);
+      this.flushSync();
     }
   }
 
@@ -286,10 +371,13 @@ class FocusEngine {
     }
   }
 
-  _emitState() {
-    if (typeof this.hooks.onStateChanged === 'function') {
-      this.hooks.onStateChanged(this.getSummary());
-    }
+  _emitState(force = false) {
+    if (typeof this.hooks.onStateChanged !== 'function') return;
+    const summary = this.getSummary();
+    const key = `${summary.strictMode}|${summary.timerRunning}|${summary.timerBlocked}|${summary.timerRemainingSeconds}|${summary.pomodoroActive}|${summary.pomodoroPhase}|${summary.pomodoroRemainingSeconds}`;
+    if (!force && key === this._lastEmittedSummaryKey) return;
+    this._lastEmittedSummaryKey = key;
+    this.hooks.onStateChanged(summary);
   }
 
   getSummary() {
@@ -363,13 +451,16 @@ class FocusEngine {
     if (!items || typeof items !== 'object') return;
     const changes = {};
     const today = getTodayDateString();
+    let immediate = false;
 
     for (const [key, rawVal] of Object.entries(items)) {
-      const oldValue = this.data[key] !== undefined ? structuredClone(this.data[key]) : undefined;
       let newValue = structuredClone(rawVal);
 
       if (key === 'yt_focus_settings') {
         newValue = normalizeSettings(newValue);
+        immediate = true;
+      } else if (key === 'yt_focus_timer' || key === 'yt_focus_pomodoro') {
+        immediate = true;
       } else if (key === 'yt_focus_stats' && newValue && newValue.todayDate === today) {
         const prev = this.data.yt_focus_stats;
         if (prev && prev.todayDate === today) {
@@ -385,11 +476,10 @@ class FocusEngine {
       }
 
       this.data[key] = newValue;
-      changes[key] = { oldValue, newValue: structuredClone(newValue) };
+      changes[key] = { newValue };
     }
 
-    this.dirty = true;
-    this._persist(true);
+    this._schedulePersist(immediate ? 50 : 2000);
     this._emitChanges(changes);
     this._emitState();
   }
@@ -399,13 +489,12 @@ class FocusEngine {
     const changes = {};
     for (const k of list) {
       if (Object.prototype.hasOwnProperty.call(this.data, k)) {
-        changes[k] = { oldValue: structuredClone(this.data[k]), newValue: undefined };
+        changes[k] = { newValue: undefined };
         delete this.data[k];
       }
     }
     if (Object.keys(changes).length > 0) {
-      this.dirty = true;
-      this._persist(true);
+      this._schedulePersist(50);
       this._emitChanges(changes);
       this._emitState();
     }
@@ -442,7 +531,6 @@ class FocusEngine {
           active: true,
         });
       }
-      // Resume timer if paused when window reopens
       const t = this.data.yt_focus_timer;
       if (t && t.running && t.paused && !t.blocked && t.remainingSeconds > 0) {
         this.storageSet({
@@ -458,9 +546,8 @@ class FocusEngine {
         last.closedAt = nowTime;
         last.active = false;
       }
-      this.dirty = true;
-      this._persist(true);
-      this._emitChanges({ yt_focus_history: { newValue: structuredClone(this.data.yt_focus_history) } });
+      this._schedulePersist(250);
+      this._emitChanges({ yt_focus_history: { newValue: this.data.yt_focus_history } });
     }
     this._emitState();
   }
@@ -488,11 +575,10 @@ class FocusEngine {
       channels: {},
       sessions: [],
     };
-    this.dirty = true;
-    this._persist(true);
+    this._schedulePersist(50);
     this._emitChanges({
-      yt_focus_stats: { newValue: structuredClone(this.data.yt_focus_stats) },
-      yt_focus_history: { newValue: structuredClone(this.data.yt_focus_history) },
+      yt_focus_stats: { newValue: this.data.yt_focus_stats },
+      yt_focus_history: { newValue: this.data.yt_focus_history },
     });
   }
 
@@ -575,11 +661,11 @@ class FocusEngine {
       }
 
       this.dirty = true;
-      if (now - this.lastPersistAt >= 10000) {
-        this._persist(true);
+      if (now - this.lastPersistAt >= 15000) {
+        this._schedulePersist(200);
         this._emitChanges({
-          yt_focus_stats: { newValue: structuredClone(stats) },
-          yt_focus_history: { newValue: structuredClone(this.data.yt_focus_history) },
+          yt_focus_stats: { newValue: stats },
+          yt_focus_history: { newValue: this.data.yt_focus_history },
         });
       }
     }
@@ -599,7 +685,7 @@ class FocusEngine {
       this.tickTimer = null;
     }
     this.setYouTubeActive(false);
-    this._persist(true);
+    this.flushSync();
   }
 
   handleMessage(msg) {
